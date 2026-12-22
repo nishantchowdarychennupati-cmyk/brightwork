@@ -1,7 +1,9 @@
 name: Build DMG
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths: [package.json, .github/workflows/release.yml]
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
@@ -33,4 +35,10 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/Brightwork-arm64.dmg dist/Brightwork-x64.dmg --title "Brightwork $GITHUB_REF_NAME" --notes-file scripts/dmg-readme.txt
+        run: |
+          tag="v$(node -p "require('./package.json').version")"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release upload "$tag" dist/*.dmg --clobber
+          else
+            gh release create "$tag" dist/*.dmg --target "$GITHUB_SHA" --title "Brightwork $tag" --notes-file scripts/dmg-readme.txt
+          fi
