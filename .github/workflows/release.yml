@@ -1,0 +1,36 @@
+name: Build DMG
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm test
+      - run: npm run dmg -- arm64
+      - name: Open the DMG and launch the app
+        run: |
+          hdiutil attach dist/Brightwork-arm64.dmg -nobrowse -mountpoint /tmp/bw
+          ditto /tmp/bw/Brightwork.app /tmp/Brightwork.app
+          hdiutil detach /tmp/bw
+          codesign --verify --deep --strict /tmp/Brightwork.app
+          /tmp/Brightwork.app/Contents/MacOS/Brightwork > /tmp/app.log 2>&1 &
+          pid=$!
+          sleep 15
+          cat /tmp/app.log
+          kill -0 "$pid"
+          pgrep -f 'Brightwork Helper \(Renderer\)'
+          kill "$pid"
+      - run: npm run dmg -- x64
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/Brightwork-arm64.dmg dist/Brightwork-x64.dmg --title "Brightwork $GITHUB_REF_NAME" --notes-file scripts/dmg-readme.txt
