@@ -4,11 +4,16 @@ on:
     branches: [main]
     paths: [package.json, .github/workflows/release.yml]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the DMG as a release
+        type: boolean
+        default: true
 permissions:
   contents: write
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -31,8 +36,16 @@ jobs:
           kill -0 "$pid"
           pgrep -f 'Brightwork Helper \(Renderer\)'
           kill "$pid"
-      - run: npm run dmg -- x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Brightwork-arm64
+          path: dist/Brightwork-arm64.dmg
+          retention-days: 14
+      # Runs only when a person starts the workflow by hand and leaves the box ticked.
+      - if: github.event_name == 'workflow_dispatch' && inputs.publish
+        run: npm run dmg -- x64
       - name: Publish
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
