@@ -3,7 +3,7 @@
 use crate::attrs::Kind;
 use crate::busy::Busy;
 use crate::remove::{Item, Method};
-use crate::util::{file_name, now, plist, pstr, run, secs, stem, DAY};
+use crate::util::{file_name, lock, now, plist, pstr, run, secs, stem, DAY};
 use crate::{walk, Engine};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -111,18 +111,18 @@ impl Engine {
             }
         }
         out.sort_by_key(|a| a.name.to_lowercase());
-        *self.apps.lock().unwrap() = out.clone();
+        *lock(&self.apps) = out.clone();
         out
     }
 
     /// The list of a moment ago, or a fresh one.
     pub fn known_apps(&self) -> Vec<App> {
-        let v = self.apps.lock().unwrap().clone();
+        let v = lock(&self.apps).clone();
         if v.is_empty() { self.find_apps() } else { v }
     }
 
     pub fn list_apps(&self, tell: crate::Tell) -> Result<Value, String> {
-        self.reg.lock().unwrap().reset("apps");
+        lock(&self.reg).reset("apps");
         tell(json!({ "label": "Finding apps" }));
         let mut apps = self.find_apps();
         apps.retain(|a| !a.bundle.starts_with("com.apple.") || APPLE_OK.iter().any(|p| a.bundle.to_lowercase().starts_with(&p.to_lowercase())));
@@ -133,7 +133,7 @@ impl Engine {
         let used = self.last_used(&paths);
         let casks = self.casks();
         let busy = Busy::now(&self.ctx);
-        let mut reg = self.reg.lock().unwrap();
+        let mut reg = lock(&self.reg);
         let rows: Vec<Value> = apps
             .iter()
             .zip(sizes)
@@ -193,13 +193,13 @@ impl Engine {
     pub fn leftovers(&self, ids: &[u64]) -> Result<Value, String> {
         let all = self.known_apps();
         let chosen: Vec<(u64, App)> = {
-            let reg = self.reg.lock().unwrap();
+            let reg = lock(&self.reg);
             ids.iter().filter_map(|id| reg.get(*id).filter(|i| i.scope == "apps").and_then(|i| all.iter().find(|a| a.path == i.path)).map(|a| (*id, a.clone()))).collect()
         };
         if chosen.is_empty() {
             return Err("List the apps again".into());
         }
-        self.reg.lock().unwrap().reset("leftovers");
+        lock(&self.reg).reset("leftovers");
         let staying: Vec<&App> = all.iter().filter(|a| !chosen.iter().any(|(_, c)| c.path == a.path)).collect();
         let casks = self.casks();
         let mut out = Vec::new();
@@ -217,7 +217,7 @@ impl Engine {
             let sizes = walk::measure(&hits.iter().map(|h| h.path.clone()).collect::<Vec<_>>(), &self.pace);
             let precious = PRECIOUS.iter().find(|(p, _)| app.bundle.to_lowercase().starts_with(p)).map(|(_, w)| *w);
             let g = self.guard();
-            let mut reg = self.reg.lock().unwrap();
+            let mut reg = lock(&self.reg);
             let rows: Vec<Value> = hits
                 .iter()
                 .zip(sizes)
@@ -354,7 +354,7 @@ impl Engine {
 
     /// Files whose app is no longer installed. Errs on the side of leaving things alone.
     pub fn orphans(&self, tell: crate::Tell) -> Result<Value, String> {
-        self.reg.lock().unwrap().reset("orphans");
+        lock(&self.reg).reset("orphans");
         tell(json!({ "label": "Listing installed apps" }));
         let apps = self.find_apps();
         let mut makers: HashSet<String> = ["com.apple", "local.brightwork", "com.microsoft", "org.swift", "org.python", "org.cups", "io.fabric", "com.crashlytics", "com.plausiblelabs", "org.sparkle-project", "com.googlecode", "com.github"].iter().map(|s| s.to_string()).collect();
@@ -402,7 +402,7 @@ impl Engine {
         tell(json!({ "label": format!("Measuring {} leftovers", hits.len()) }));
         let sizes = walk::measure(&hits.iter().map(|h| h.0.clone()).collect::<Vec<_>>(), &self.pace);
         let mut groups: HashMap<String, Vec<Value>> = HashMap::new();
-        let mut reg = self.reg.lock().unwrap();
+        let mut reg = lock(&self.reg);
         for ((p, place, bare), m) in hits.into_iter().zip(sizes) {
             let days = (now() - m.newest) / DAY;
             // Something that changed lately is still used by somebody, whatever the list of apps says.
@@ -428,7 +428,7 @@ impl Engine {
 
     /// Plug-ins, services and panes that apps added.
     pub fn extensions(&self) -> Result<Value, String> {
-        self.reg.lock().unwrap().reset("extensions");
+        lock(&self.reg).reset("extensions");
         let mut hits = Vec::new();
         for (dir, kind) in [
             ("QuickLook", "Quick Look"), ("PreferencePanes", "Settings pane"), ("Internet Plug-Ins", "Browser plug-in"), ("Services", "Service"), ("Screen Savers", "Screen saver"), ("Spotlight", "Search importer"),
@@ -448,7 +448,7 @@ impl Engine {
             }
         }
         let sizes = walk::measure(&hits.iter().map(|h| h.0.clone()).collect::<Vec<_>>(), &self.pace);
-        let mut reg = self.reg.lock().unwrap();
+        let mut reg = lock(&self.reg);
         Ok(json!(hits
             .iter()
             .zip(sizes)
@@ -459,26 +459,29 @@ impl Engine {
             .collect::<Vec<_>>()))
     }
 
-    /// Apps that were just dragged to the Trash and left files behind.
+    /// Apps that were dragged to the Trash by hand. Those Brightwork removed itself are already cleared up after.
     pub fn trashed_apps(&self) -> Vec<App> {
         let dir = self.ctx.home(".Trash");
         let here = self.known_apps();
+        let own: std::collections::HashSet<PathBuf> = self.history().iter().flat_map(|r| r["items"].as_array().cloned().unwrap_or_default()).filter_map(|i| i["trash"].as_str().map(PathBuf::from)).collect();
         walk::entries(&dir)
             .iter()
             .filter(|e| e.kind == Kind::Dir && e.name.to_string_lossy().ends_with(".app"))
-            .filter_map(|e| read_app(&dir.join(&e.name)))
+            .map(|e| dir.join(&e.name))
+            .filter(|p| !own.contains(p))
+            .filter_map(|p| read_app(&p))
             .filter(|a| !a.bundle.is_empty() && !a.bundle.starts_with("com.apple.") && !here.iter().any(|h| h.bundle == a.bundle && h.path.exists()))
             .collect()
     }
     /// What an app in the Trash left behind.
     pub fn trashed_leftovers(&self, bundle: &str) -> Result<Value, String> {
         let app = self.trashed_apps().into_iter().find(|a| a.bundle == bundle).ok_or("The app is no longer in the Trash")?;
-        self.reg.lock().unwrap().reset("leftovers");
+        lock(&self.reg).reset("leftovers");
         let all = self.find_apps();
         let hits: Vec<Hit> = self.match_files(&app, &Signature::default(), &all.iter().collect::<Vec<_>>());
         let sizes = walk::measure(&hits.iter().map(|h| h.path.clone()).collect::<Vec<_>>(), &self.pace);
         let g = self.guard();
-        let mut reg = self.reg.lock().unwrap();
+        let mut reg = lock(&self.reg);
         let files: Vec<Value> = hits
             .iter()
             .zip(sizes)

@@ -1,5 +1,6 @@
 //! What you chose. Kept in one small file.
 
+use crate::util::lock;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::Path;
@@ -39,7 +40,7 @@ pub fn save(p: &Path, v: &Value) {
 
 impl crate::Engine {
     pub fn settings(&self) -> Settings {
-        self.settings.lock().unwrap().clone()
+        lock(&self.settings).clone()
     }
     pub fn load_settings(ctx: &crate::ctx::Ctx) -> Settings {
         std::fs::read(ctx.data().join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
@@ -56,7 +57,7 @@ impl crate::Engine {
         s.undo_seconds = s.undo_seconds.clamp(10, 3600);
         s.exclusions.retain(|e| Path::new(e).is_absolute());
         save(&self.ctx.data().join("settings.json"), &serde_json::to_value(&s).unwrap());
-        *self.settings.lock().unwrap() = s.clone();
+        *lock(&self.settings) = s.clone();
         Ok(s)
     }
 }

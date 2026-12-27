@@ -31,6 +31,8 @@ export const size = (n) => {
   while (n >= 999.5 && i < 4) { n /= 1000; i += 1; }
   return `${i > 2 && n < 99.95 ? n.toFixed(1) : Math.round(n)} ${u[i]}`;
 };
+/** For speeds: always at least kilobytes, so the number does not jump about. */
+export const rate = (n) => (n < 1e6 ? `${Math.round((n || 0) / 1e3)} KB/s` : `${(n / 1e6).toFixed(1)} MB/s`);
 export const count = (n, one, many) => `${n.toLocaleString('en')} ${n === 1 ? one : many || `${one}s`}`;
 export const sum = (a, k = 'size') => a.reduce((t, x) => t + (x[k] || 0), 0);
 export function ago(t) {
@@ -42,6 +44,7 @@ export function ago(t) {
   return d < 700 ? `${Math.round(d / 30.4)} months ago` : `${Math.round(d / 365)} years ago`;
 }
 export const date = (t) => new Date(t * 1000).toLocaleDateString('en', { day: 'numeric', month: 'long', year: 'numeric' });
+export const time = (t) => `${date(t)}, ${new Date(t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
 export const AFTER = { itself: 'Comes back by itself', download: 'Downloads again when needed', rebuild: 'Is built again when needed', never: 'Does not come back' };
 
 export const btn = (label, onclick, cls = '', more = {}) => h('button', { type: 'button', class: `btn ${cls}`, onclick, ...more }, label);
@@ -83,7 +86,7 @@ export function picture(file) {
 const T = window.__TAURI__;
 const listeners = [];
 export const onEvent = (f) => listeners.push(f);
-const heard = (m) => listeners.forEach((f) => f(m));
+export const heard = (m) => listeners.forEach((f) => f(m));
 if (T) T.event.listen('engine', (e) => heard(e.payload));
 else { const s = new EventSource('/events'); s.onmessage = (e) => heard(JSON.parse(e.data)); }
 

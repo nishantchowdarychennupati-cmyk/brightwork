@@ -175,9 +175,9 @@ fn duplicates_always_leave_a_copy_and_merging_loses_nothing() {
     // Merging keeps every file, its content and its date.
     let before = fs::metadata(m.home("Desktop/report copy.pdf")).unwrap().modified().unwrap();
     let want = fs::read(m.home("Documents/report.pdf")).unwrap();
-    let ids = ok(&e, "asMerge", json!([[all[1]]]));
-    let ids: Vec<u64> = arr(&ids).iter().map(|i| i.as_u64().unwrap()).collect();
-    let (p, r) = remove(&e, ids);
+    let pairs = ok(&e, "asMerge", json!([[all[1]]]));
+    assert_eq!((arr(&pairs).len(), pairs[0][0].clone()), (1, json!(all[1])));
+    let (p, r) = remove(&e, vec![pairs[0][1].as_u64().unwrap()]);
     assert_eq!((p["by"]["merge"]["count"].clone(), r["failed"].clone()), (json!(1), json!([])));
     assert_eq!(fs::read(m.home("Desktop/report copy.pdf")).unwrap(), want);
     assert_eq!(fs::metadata(m.home("Desktop/report copy.pdf")).unwrap().modified().unwrap(), before);
@@ -227,11 +227,32 @@ fn uninstalling_takes_what_belongs_to_the_app_and_nothing_else() {
     assert!(!m.root.join("Applications/Paint.app").exists() && !m.root.join("Library/PrivilegedHelperTools/com.acme.paint.helper").exists());
     assert!(m.root.join("Applications/Paint Beta.app").exists() && m.lib("Preferences/com.acme.paint.beta.plist").exists() && m.lib("Preferences/com.acme.painter.plist").exists());
 
-    // Now the app sits in the Trash. What it left would be offered for apps dragged there by hand.
-    assert_eq!(arr(&ok(&e, "trashedApps", json!([])))[0]["name"], "Paint");
+    // An app dragged to the Trash by hand is noticed, and what it left is found. One that Brightwork removed is not.
+    assert_eq!(ok(&e, "trashedApps", json!([])), json!([]));
+    std::fs::rename(m.root.join("Applications/Chat.app"), m.home(".Trash/Chat.app")).unwrap();
+    assert_eq!(arr(&ok(&e, "trashedApps", json!([])))[0]["name"], "Chat");
+    assert!(!arr(&ok(&e, "trashedLeftovers", json!(["com.talk.chat"]))[0]["files"]).is_empty());
     let h = ok(&e, "history", json!([]));
+    assert!(!m.root.join("Library/Application Support/Paint").exists());
     let back = ok(&e, "putBack", json!([h["items"][0]["id"]]));
     assert!(m.root.join("Applications/Paint.app").exists() && m.lib("Preferences/com.acme.paint.plist").exists(), "{back}");
+    // System folders come back too, except what would run with full rights: any program could have changed it meanwhile.
+    assert!(m.root.join("Library/Application Support/Paint").exists() && !m.root.join("Library/PrivilegedHelperTools/com.acme.paint.helper").exists());
+    assert!(back["problem"].as_str().unwrap().contains("only its installer can bring it back"), "{back}");
+    assert_eq!(ok(&e, "history", json!([]))["items"][0]["can"], 1);
+}
+
+#[test]
+fn a_changed_history_cannot_place_files_anywhere() {
+    let (m, e) = start("forged");
+    m.put("Users/me/.Trash/evil.plist", b"x");
+    let at = m.home(".Trash/evil.plist");
+    for (n, to) in ["Library/LaunchDaemons/evil.plist", "etc/evil.plist", "Library/Application Support/../../etc/evil.plist", "Library/Preferences/com.apple.evil.plist"].iter().enumerate() {
+        let item = json!({ "name": "x", "path": "x", "from": m.root.join(to), "size": 1, "method": "admin", "trash": at, "owner": "0:0; touch /tmp/oops" });
+        m.put("Users/me/Library/Application Support/Brightwork/history.json", json!([{ "id": format!("{n}-1"), "time": 1, "title": "x", "freed": 0, "trashed": 1, "count": 1, "items": [item] }]).to_string().as_bytes());
+        assert!(e.call("putBack", &[json!(format!("{n}-1"))], &|_| {}).is_err(), "{to}");
+        assert!(at.exists() && !m.root.join(to).exists());
+    }
 }
 
 #[test]

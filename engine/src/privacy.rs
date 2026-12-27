@@ -2,7 +2,7 @@
 
 use crate::attrs::Kind;
 use crate::remove::{Item, Method};
-use crate::util::{file_name, now, plist, pstr, run, secs, DAY};
+use crate::util::{days_ago, file_name, lock, now, plist, pstr, run, secs, DAY};
 use crate::{walk, Engine};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -38,7 +38,7 @@ impl Engine {
 
     /// Bookmarks, saved passwords and extensions are never listed.
     pub fn privacy(&self) -> Result<Value, String> {
-        self.reg.lock().unwrap().reset("privacy");
+        lock(&self.reg).reset("privacy");
         let mut groups: Vec<(String, String, String, Vec<Value>)> = Vec::new();
         let add = |group: &str, owner: &str, note: &str, name: String, what: &str, p: PathBuf, also: Vec<PathBuf>, groups: &mut Vec<(String, String, String, Vec<Value>)>| {
             if p.symlink_metadata().is_err() {
@@ -49,7 +49,7 @@ impl Engine {
             i.also = also;
             // Browsers write these files all the time, so only the file itself has to be the same one.
             i.ident = None;
-            let id = self.reg.lock().unwrap().add(i);
+            let id = lock(&self.reg).add(i);
             let row = json!({ "id": id, "name": name, "what": what, "size": m.alloc, "path": self.ctx.short(&p) });
             match groups.iter_mut().find(|g| g.0 == group) {
                 Some(g) => g.3.push(row),
@@ -201,7 +201,7 @@ impl Engine {
                 None => apps.push((g.1, vec![row])),
             }
         }
-        *self.grants.lock().unwrap() = apps.iter().flat_map(|(c, r)| r.iter().map(move |x| (x["service"].as_str().unwrap_or("").to_string(), c.clone()))).collect();
+        *lock(&self.grants) = apps.iter().flat_map(|(c, r)| r.iter().map(move |x| (x["service"].as_str().unwrap_or("").to_string(), c.clone()))).collect();
         let known = self.known_apps();
         let mut out: Vec<Value> = apps
             .into_iter()
@@ -215,7 +215,7 @@ impl Engine {
     }
     pub fn revoke(&self, service: &str, client: &str) -> Result<(), String> {
         // Only what the last list showed can be taken back.
-        if !self.grants.lock().unwrap().iter().any(|(s, c)| s == service && c == client) || client.starts_with('/') {
+        if !lock(&self.grants).iter().any(|(s, c)| s == service && c == client) || client.starts_with('/') {
             return Err("Change this one in System Settings".into());
         }
         let o = run("/usr/bin/tccutil", &["reset", service, client], secs(10))?;
@@ -258,8 +258,7 @@ impl Engine {
             .max();
         out.push(match x {
             Some((v, when)) => {
-                let days = (now() - when) / DAY;
-                json!({ "title": "Malware rules", "state": if days > 90 { "warn" } else { "ok" }, "text": format!("Apple's rules are version {v}, from {days} days ago."), "open": "" })
+                json!({ "title": "Malware rules", "state": if now() - when > 90 * DAY { "warn" } else { "ok" }, "text": format!("Apple's rules on this Mac are version {v}. The last update came {}.", days_ago(when)), "open": "" })
             }
             None => json!({ "title": "Malware rules", "state": "unknown", "text": "macOS did not answer.", "open": "" }),
         });

@@ -33,7 +33,9 @@ async function all() {
 }
 
 const outlook = () => {
-  const n = S.trend && S.trend.full_in;
+  const n = S.trend && S.trend.full_in, more = S.live && S.live.disk.more;
+  // Finder adds what macOS could give up, so its number is larger.
+  if (!n && more > 1e9 && !S.checked) return `macOS can free another ${size(more)} by itself when it needs to.`;
   return n ? `At the pace of the last weeks the disk is full in about ${n < 14 ? count(n, 'day') : count(Math.round(n / 7), 'week')}.` : '';
 };
 
@@ -55,22 +57,27 @@ export function checkup() {
 
   const D = S.data, rows = [];
   const add = (id, title, text, page, tab, st) => rows.push({ id, title, text, page, tab, st });
-  if (D.junk) {
-    const r = D.junk.groups.flatMap((g) => g.rows).filter((x) => x.items.some((i) => S.picked.has(i.id)));
-    add('junk', can ? `${size(can)} can go` : 'Nothing that can go is chosen', can ? `${r.slice(0, 3).map((x) => x.name).join(', ')}${r.length > 3 ? ` and ${r.length - 3} more` : ''}. Apps make these files again.` : 'Look through Cleanup to choose more.', 'cleanup', '', can ? 'warn' : 'ok');
-  }
   if (D.malware) add('malware', D.malware.items.length ? `${count(D.malware.items.length, 'harmful file')} found` : 'No known malware', `${count(D.malware.checked, 'file')} compared with ${count(D.malware.rules, 'rule')} from Apple.`, 'protection', 'malware', D.malware.items.length ? 'bad' : 'ok');
-  if (D.startup) { const bad = D.startup.filter((i) => i.level !== 'ok'); add('startup', bad.length ? `${count(bad.length, 'startup item')} to look at` : 'Startup items look fine', bad.length ? `${bad[0].name}: ${bad[0].why}.` : `${count(D.startup.length, 'program')} start by themselves.`, 'protection', 'startup', bad.some((i) => i.level === 'bad') ? 'bad' : bad.length ? 'warn' : 'ok'); }
-  if (D.security) { const off = D.security.filter((i) => i.state === 'warn'); add('security', off.length ? `${count(off.length, 'security setting')} to look at` : 'Security settings are on', off.length ? off.map((i) => i.title).join(', ') : 'Encryption, firewall and app checks.', 'protection', 'security', off.length ? 'warn' : 'ok'); }
-  if (D.duplicates) { const x = sum(D.duplicates, 'extra'); add('copies', x ? `${size(x)} in extra copies` : 'No extra copies', x ? `${count(D.duplicates.length, 'file')} exist more than once. One of each always stays.` : 'Every file over 1 MB exists once.', 'files', 'duplicates', x > 1e9 ? 'warn' : 'ok'); }
+  if (D.startup) { const bad = D.startup.filter((i) => i.level !== 'ok'); add('startup', bad.length ? `${count(bad.length, 'startup item')} to look at` : 'Startup items look fine', bad.length ? `${bad[0].name}: ${bad[0].why}.` : D.startup.length === 1 ? '1 program starts by itself.' : `${D.startup.length} programs start by themselves.`, 'protection', 'startup', bad.some((i) => i.level === 'bad') ? 'bad' : bad.length ? 'warn' : 'ok'); }
+  if (D.security) {
+    const off = D.security.filter((i) => i.state === 'warn'), dark = D.security.filter((i) => i.state === 'unknown'), names = (v) => v.map((i) => i.title).join(', ');
+    if (off.length) add('security', `${count(off.length, 'security setting')} to look at`, names(off), 'protection', 'security', 'warn');
+    else if (dark.length) add('security', `${count(dark.length, 'security setting')} could not be checked`, names(dark), 'protection', 'security', 'unknown');
+    else add('security', 'Security settings are on', 'Encryption, firewall and app checks.', 'protection', 'security', 'ok');
+  }
+  if (D.duplicates) { const x = sum(D.duplicates, 'extra'); add('copies', x ? `${size(x)} in extra copies` : 'No extra copies', x ? `${D.duplicates.length === 1 ? '1 file exists' : `${D.duplicates.length} files exist`} more than once. One of each always stays.` : 'Every file over 1 MB exists once.', 'files', 'duplicates', x > 1e9 ? 'warn' : 'ok'); }
   if (D.updates) add('updates', D.updates.items.length ? `${count(D.updates.items.length, 'update')} available` : 'Apps are up to date', D.updates.items.length ? D.updates.items.slice(0, 4).map((i) => i.name).join(', ') : `${count(D.updates.checked, 'app')} checked.`, 'apps', 'updates', D.updates.items.length ? 'warn' : 'ok');
-  const rank = { bad: 0, warn: 1, ok: 2 };
-  rows.sort((a, b) => (a.id === 'junk' ? -1 : b.id === 'junk' ? 1 : rank[a.st] - rank[b.st]));
+  const rank = { bad: 0, warn: 1, unknown: 2, ok: 3 };
+  rows.sort((a, b) => rank[a.st] - rank[b.st]);
+  const groups = D.junk ? D.junk.groups.filter((g) => g.rows.some((r) => r.items.some((i) => S.picked.has(i.id)))).map((g) => g.title.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())) : [];
+  const said = groups.length > 1 ? `${groups.slice(0, -1).join(', ')} and ${groups[groups.length - 1]}` : groups[0] || '';
+  const more = D.junk ? sum(D.junk.groups) - can : 0;
 
   return h('div', { class: 'checkup done' }, h('div', null, glass, legend), h('div', { class: 'stack' }, locked,
-    h('div', null, h('h1', null, can ? `${size(can)} can go` : `${size(L ? L.disk.free : 0)} free`), h('p', { class: 'say', css: { 'margin-bottom': '16px' } }, outlook() || 'You see every file before anything is removed.'),
+    h('div', null, h('h1', null, can ? `${size(can)} can go` : `${size(L ? L.disk.free : 0)} free`), h('p', { class: 'say', css: { 'margin-bottom': '16px' } }, can ? `This is ${said}. Nobody misses these files.` : 'There is nothing left that everybody can do without.', more > 1e6 && ` Another ${size(more)} is up to you.`, ' ', outlook()),
       can > 0 && btn(`Clean ${size(can)}`, async () => { const r = await take(ready().map((i) => i.id), { verb: 'Clean', title: 'Checkup' }); if (r) { S.data.junk = { ...S.data.junk, groups: prune(S.data.junk.groups, r.done) }; render(); } }, 'go big'), ' ',
-      btn('Check again', () => job('Starting', all, KEY), can > 0 ? '' : 'go big')),
+      D.junk && btn('Look through it', () => { S.page = 'cleanup'; S.tab.cleanup = 'found'; render(); }, can ? '' : 'go big'), ' ',
+      btn('Check again', () => job('Starting', all, KEY))),
     h('div', { class: 'list' }, rows.map((r) => h('div', { class: 'row' }, state(r.st, ''), h('div', { class: 'grow' }, h('h3', null, r.title), h('div', { class: 'sub cut' }, r.text)), btn('Review', () => { S.page = r.page; if (r.tab) S.tab[r.page] = r.tab; render(); }, 'small', { 'aria-label': `Review: ${r.title}` })))),
     S.problems && S.problems.length > 0 && h('p', null, `Not everything could be checked. ${S.problems[0]}`)));
 }

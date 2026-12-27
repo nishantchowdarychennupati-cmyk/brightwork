@@ -1,6 +1,6 @@
 // Your own files: large, copies, look-alikes, downloads and iCloud.
 
-import { S, h, btn, size, count, sum, call, job, busy, working, intro, top, take, prune, tick, foot, chips, render, empty, show, picture, ago, state, app, after } from './lib.js';
+import { S, h, btn, size, count, sum, call, job, busy, working, intro, top, take, prune, tick, foot, chips, render, empty, show, picture, ago, state, say } from './lib.js';
 import { line } from './art.js';
 
 const KINDS = [['', 'All'], ['video', 'Videos'], ['picture', 'Pictures'], ['audio', 'Audio'], ['archive', 'Archives'], ['disk image', 'Disk images'], ['document', 'Documents'], ['model or data', 'Data'], ['folder', 'Folders'], ['other', 'Other']];
@@ -25,7 +25,7 @@ function plain(key, title, text, words, scan, note) {
   return [
     top(title, words, btn('Look again', scan)),
     d.length === 0 ? empty('Nothing found', note) : h('div', { class: 'body stack' },
-      h('div', { class: 'chips' }, chips(kinds, f.kind, (k) => set({ kind: k }))),
+      kinds.length > 2 && h('div', { class: 'chips' }, chips(kinds, f.kind, (k) => set({ kind: k }))),
       h('div', { class: 'chips' }, h('span', { class: 'aside' }, 'Opened'), chips(AGES, f.days, (k) => set({ days: k })), h('span', { class: 'grow' }), h('span', { class: 'aside' }, 'Sort by'), chips([['size', 'Size'], ['used', 'Longest unused']], sort, (k) => { S.sort[key] = k; render(); })),
       rows.length ? h('div', { class: 'list' }, rows.slice(0, 400).map((i) => h('label', { class: 'row' }, tick(i.id, i.name), h('div', { class: 'grow' }, h('div', { class: 'cut' }, i.name), h('div', { class: 'sub cut', title: i.path }, i.path)), h('span', { class: 'aside' }, ago(i.used)), h('span', { class: 'num' }, size(i.size)), show(i.path, i.name)))) : h('p', null, 'No file matches these filters.')),
     d.length > 0 && ending(key, title),
@@ -43,10 +43,16 @@ export function duplicates() {
   if (!d.length) return [top('Duplicates', null, btn('Look again', scan)), empty('No copies', 'Every file over 1 MB in your home folder exists once.')];
   const extras = d.filter((g) => !g.shared).flatMap((g) => g.files.slice(1));
   const merge = async () => {
-    let ids;
-    try { ids = await call('asMerge', picked(d).map((i) => i.id)); } catch (e) { return; }
-    const r = await take(ids, { verb: 'Merge', title: 'Merged copies' });
-    if (r) await scan();
+    const chosen = picked(d).map((i) => i.id);
+    let pairs;
+    try { pairs = await call('asMerge', chosen); } catch (e) { return void say(e.message); }
+    const r = await take(pairs.map((p) => p[1]), { verb: 'Merge', title: 'Merged copies' });
+    if (!r) return;
+    // A file has another number for the merge. Take the files behind those that worked off the list.
+    const done = pairs.filter((p) => r.done.includes(p[1])).map((p) => p[0]);
+    done.forEach((i) => S.picked.delete(i));
+    S.data.duplicates = prune(S.data.duplicates, done).filter((g) => g.files.length > 1);
+    render();
   };
   return [
     top('Duplicates', `${size(sum(d, 'extra'))} in extra copies. The first file of each set looks like the original.`, btn('Look again', scan)),

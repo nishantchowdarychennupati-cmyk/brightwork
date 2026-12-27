@@ -56,6 +56,30 @@ pub fn trash(p: &Path) -> Result<PathBuf, String> {
     })
 }
 
+/// Asks for a folder. Only on the main thread; None when the person cancelled.
+pub fn choose_folder() -> Option<PathBuf> {
+    let m = objc2::MainThreadMarker::new()?;
+    let p = objc2_app_kit::NSOpenPanel::openPanel(m);
+    p.setCanChooseDirectories(true);
+    p.setCanChooseFiles(false);
+    p.setPrompt(Some(&NSString::from_str("Choose")));
+    if p.runModal() != objc2_app_kit::NSModalResponseOK {
+        return None;
+    }
+    p.URL().and_then(|u| u.path()).map(|s| PathBuf::from(s.to_string()))
+}
+
+/// Free space the way Finder counts it.
+pub fn available(p: &Path) -> Option<u64> {
+    autoreleasepool(|_| {
+        let key = unsafe { objc2_foundation::NSURLVolumeAvailableCapacityForImportantUsageKey };
+        let url = NSURL::fileURLWithPath(&NSString::from_str(&p.to_string_lossy()));
+        let v = url.resourceValuesForKeys_error(&objc2_foundation::NSArray::from_slice(&[key])).ok()?;
+        let n = v.objectForKey(key)?.downcast::<objc2_foundation::NSNumber>().ok()?;
+        Some(n.unsignedLongLongValue()).filter(|n| *n > 0)
+    })
+}
+
 /// The icon Finder shows for a file, as a PNG.
 pub fn icon(p: &Path, size: f64) -> Option<Vec<u8>> {
     autoreleasepool(|_| unsafe {

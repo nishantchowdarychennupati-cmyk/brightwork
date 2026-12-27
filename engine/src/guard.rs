@@ -312,6 +312,11 @@ impl Guard {
         Ok(real)
     }
 
+    /// Is this a place from which an administrator could have moved something to the Trash?
+    pub fn admin_place(&self, p: &Path) -> bool {
+        p.parent().and_then(|d| Some((d, d.canonicalize().ok()?))).is_some_and(|(d, real)| d == real) && self.judge(p, How::Admin).is_ok()
+    }
+
     fn judge(&self, p: &Path, how: How) -> Result<(), String> {
         if how == How::Admin {
             let r = p.strip_prefix(&self.ctx.root).map(parts).unwrap_or_default();

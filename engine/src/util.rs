@@ -139,3 +139,19 @@ mod tests {
         assert_eq!(run("echo", &["hi"], secs(5)).unwrap().out, "hi\n");
     }
 }
+
+/// "today", "yesterday", "12 days ago"
+pub fn days_ago(t: i64) -> String {
+    match (now() - t) / DAY {
+        i64::MIN..=0 => "today".into(),
+        1 => "yesterday".into(),
+        n if n < 60 => format!("{n} days ago"),
+        n if n < 700 => format!("{} months ago", n / 30),
+        n => format!("{} years ago", (n + 180) / 365),
+    }
+}
+
+/// Takes a lock. If another thread failed while it held it, its data is still good enough to go on with.
+pub fn lock<T>(m: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}

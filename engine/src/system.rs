@@ -1,6 +1,6 @@
 //! Live readings, the health of battery and disk, what uses memory, and maintenance.
 
-use crate::util::{now, run, secs, stem, DAY};
+use crate::util::{lock, now, run, secs, stem, DAY};
 use crate::Engine;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -57,9 +57,14 @@ impl Engine {
     }
 
     pub fn live(&self) -> Value {
-        let mut last = self.last.lock().unwrap();
+        let mut last = lock(&self.last);
         let (total, free) = self.disk().unwrap_or((0, 0));
         let mut v = json!({ "disk": { "total": total, "free": free } });
+        #[cfg(target_os = "macos")]
+        if let Some(n) = crate::mac::available(&self.ctx.home) {
+            // Finder counts this as free too: copies and caches that macOS gives up by itself when space runs out.
+            v["disk"]["more"] = json!(n.saturating_sub(free));
+        }
         let ticks = cpu_ticks();
         v["cpu"] = match (last.cpu, ticks) {
             (Some(a), Some(b)) if b.1 > a.1 => json!((b.0 - a.0) as f64 / (b.1 - a.1) as f64),
@@ -87,7 +92,7 @@ impl Engine {
 
     /// Programs of this account, grouped by the app they work for.
     pub fn activity(&self) -> Value {
-        let mut last = self.last.lock().unwrap();
+        let mut last = lock(&self.last);
         let span = last.procs_at.map(|t| t.elapsed().as_nanos() as f64);
         let list = procs();
         struct G {

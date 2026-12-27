@@ -25,6 +25,7 @@ pub mod updates;
 pub mod util;
 pub mod walk;
 
+use crate::util::lock;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -48,6 +49,15 @@ pub struct Engine {
     icons: Mutex<HashMap<PathBuf, String>>,
 }
 
+#[cfg(target_os = "macos")]
+fn icon_of(p: &Path) -> Option<Vec<u8>> {
+    crate::mac::icon(p, 64.0)
+}
+#[cfg(not(target_os = "macos"))]
+fn icon_of(_: &Path) -> Option<Vec<u8>> {
+    None
+}
+
 impl Engine {
     pub fn new(ctx: ctx::Ctx) -> Engine {
         let settings = Mutex::new(Engine::load_settings(&ctx));
@@ -60,15 +70,12 @@ impl Engine {
     }
 
     fn icon(&self, p: &Path) -> Option<String> {
-        if let Some(s) = self.icons.lock().unwrap().get(p) {
+        if let Some(s) = lock(&self.icons).get(p) {
             return Some(s.clone());
         }
-        #[cfg(target_os = "macos")]
-        let png = crate::mac::icon(p, 64.0)?;
-        #[cfg(not(target_os = "macos"))]
-        let png = std::fs::read(p.join("icon.png")).ok()?;
+        let png = if self.ctx.fake { std::fs::read(p.join("icon.png")).ok()? } else { icon_of(p)? };
         let s = format!("data:image/png;base64,{}", util::base64(&png));
-        self.icons.lock().unwrap().insert(p.into(), s.clone());
+        lock(&self.icons).insert(p.into(), s.clone());
         Some(s)
     }
 
@@ -88,10 +95,10 @@ impl Engine {
 
             "junk" => {
                 let v = self.scan_junk(tell)?;
-                *self.scan.lock().unwrap() = v.clone();
+                *lock(&self.scan) = v.clone();
                 v
             }
-            "room" => junk::make_room(&self.scan.lock().unwrap(), num(0)),
+            "room" => junk::make_room(&lock(&self.scan), num(0)),
             "prepare" => self.prepare(&ids(0))?,
             "execute" => {
                 let r = self.execute(text(0), num(1), num(2), text(3), tell)?;
@@ -172,7 +179,7 @@ impl Engine {
 
     /// Keeps the space map right after something was removed.
     fn after(&self, receipt: &Value) {
-        if let Some(t) = self.tree.lock().unwrap().as_mut() {
+        if let Some(t) = lock(&self.tree).as_mut() {
             let gone: HashSet<u64> = receipt["done"].as_array().into_iter().flatten().filter_map(|v| v.as_u64()).collect();
             t.drop_ids(&gone);
         }

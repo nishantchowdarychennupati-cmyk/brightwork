@@ -9,29 +9,42 @@ export function parts(list, total) {
   return h('div', null, bar, h('div', { class: 'legend' }, list.map((p) => h('span', null, h('i', { css: { background: p.color } }), `${p.name} ${size(p.size)}`))));
 }
 
+/** Round marks between two values: steps of 1, 2 or 5 times a power of ten. */
+function marks(lo, hi) {
+  const raw = (hi - lo) / 3, ten = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 5, 10].map((n) => n * ten).find((n) => n >= raw);
+  const out = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) out.push(v);
+  return out;
+}
+
 /** Free space by day. */
 export function trend(days) {
-  const W = 640, H = 150, L = 52, B = 20;
-  const xs = days.map((d) => d[0]), ys = days.map((d) => d[1]);
-  const [x0, x1] = [xs[0], Math.max(xs[xs.length - 1], xs[0] + 1)];
-  const lo = Math.min(...ys), hi = Math.max(...ys), pad = Math.max((hi - lo) * 0.2, 1e9);
-  const [y0, y1] = [Math.max(0, lo - pad), hi + pad];
-  const X = (d) => L + ((d - x0) / (x1 - x0)) * (W - L - 8), Y = (v) => 8 + (1 - (v - y0) / (y1 - y0)) * (H - B - 8);
-  const d = days.map((p, i) => `${i ? 'L' : 'M'}${X(p[0]).toFixed(1)} ${Y(p[1]).toFixed(1)}`).join('');
-  const lines = [0.15, 0.5, 0.85].map((f) => y0 + (y1 - y0) * f);
+  const box = h('div', { class: 'chart' }), H = 160, L = 58, B = 22, T = 8;
+  const [x0, x1] = [days[0][0], days[days.length - 1][0]], ys = days.map((d) => d[1]);
+  const [lo, hi] = [Math.min(...ys), Math.max(...ys)], pad = Math.max((hi - lo) * 0.2, 1e9), [y0, y1] = [Math.max(0, lo - pad), hi + pad];
   const day = (n) => new Date(n * 864e5).toLocaleDateString('en', { day: 'numeric', month: 'short' });
-  const cross = s('line', { class: 'cross', y1: 4, y2: H - B, visibility: 'hidden' }), dot = s('circle', { r: 5, visibility: 'hidden' });
-  const el = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': `Free space from ${day(x0)} to ${day(x1)}, now ${size(ys[ys.length - 1])}`, preserveAspectRatio: 'none' },
-    ...lines.flatMap((v) => [s('line', { class: 'grid', x1: L, x2: W - 8, y1: Y(v), y2: Y(v) }), s('text', { x: L - 8, y: Y(v) + 4, 'text-anchor': 'end' }, size(v))]),
-    s('path', { class: 'under', d: `${d}L${X(x1)} ${H - B}L${X(x0)} ${H - B}Z` }), s('path', { class: 'curve', d }), s('text', { x: L, y: H - 4 }, day(x0)), s('text', { x: W - 8, y: H - 4, 'text-anchor': 'end' }, day(x1)), cross, dot);
-  el.style.aspectRatio = `${W} / ${H}`;
-  el.style.height = 'auto';
-  el.addEventListener('pointerleave', () => { cross.setAttribute('visibility', 'hidden'); dot.setAttribute('visibility', 'hidden'); });
-  return tip(el, (e) => {
-    const r = el.getBoundingClientRect(), at = x0 + ((((e ? e.clientX : r.right) - r.left) / r.width) * W - L) / (W - L - 8) * (x1 - x0);
+  let W, cross, dot;
+  const X = (d) => L + ((d - x0) / Math.max(1, x1 - x0)) * (W - L - 8), Y = (v) => T + (1 - (v - y0) / (y1 - y0)) * (H - B - T);
+  const seen = (on) => { for (const e of [cross, dot]) if (e) e.setAttribute('visibility', on ? 'visible' : 'hidden'); };
+  const draw = () => {
+    W = box.clientWidth;
+    if (!W) return;
+    const d = days.map((p, i) => `${i ? 'L' : 'M'}${X(p[0]).toFixed(1)} ${Y(p[1]).toFixed(1)}`).join('');
+    cross = s('line', { class: 'cross', y1: T, y2: H - B });
+    dot = s('circle', { r: 5 });
+    seen(false);
+    box.replaceChildren(s('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img', 'aria-label': `Free space from ${day(x0)} to ${day(x1)}, now ${size(ys[ys.length - 1])}` },
+      ...marks(y0, y1).flatMap((v) => [s('line', { class: 'grid', x1: L, x2: W - 8, y1: Y(v), y2: Y(v) }), s('text', { x: L - 8, y: Y(v) + 4, 'text-anchor': 'end' }, size(v).replace('.0 ', ' '))]),
+      s('path', { class: 'under', d: `${d}L${X(x1)} ${H - B}L${X(x0)} ${H - B}Z` }), s('path', { class: 'curve', d }),
+      s('text', { x: L, y: H - 5 }, day(x0)), s('text', { x: W - 8, y: H - 5, 'text-anchor': 'end' }, day(x1)), cross, dot));
+  };
+  new ResizeObserver(draw).observe(box);
+  box.addEventListener('pointerleave', () => seen(false));
+  return tip(box, (e) => {
+    const r = box.getBoundingClientRect(), at = x0 + ((e ? e.clientX - r.left : W) - L) / (W - L - 8) * (x1 - x0);
     const p = days.reduce((a, b) => (Math.abs(b[0] - at) < Math.abs(a[0] - at) ? b : a));
     cross.setAttribute('x1', X(p[0])); cross.setAttribute('x2', X(p[0])); dot.setAttribute('cx', X(p[0])); dot.setAttribute('cy', Y(p[1]));
-    cross.setAttribute('visibility', 'visible'); dot.setAttribute('visibility', 'visible');
+    seen(true);
     return [h('b', null, `${size(p[1])} free`), date(p[0] * 86400)];
   });
 }
@@ -75,8 +88,8 @@ export function treemap(items, total, open) {
       const roomy = t.w > 130 && t.h > 100 && t.i.inner && t.i.inner.length > 1;
       const nest = roomy ? squarify(t.i.inner.map(([name, size_]) => ({ name, size: size_ })), 7, 42, t.w - 16, t.h - 51) : [];
       return tip(h('button', { type: 'button', class: t.i.dir ? '' : 'file', css, onclick: () => open(t.i), 'aria-label': `${t.i.name}, ${size(t.i.size)}` },
-        t.w > 54 && t.h > 34 ? [h('div', { class: 'cut' }, t.i.name), h('small', null, size(t.i.size))] : null,
-        nest.map((n) => h('i', { css: { left: `${n.x + 1}px`, top: `${n.y + 1}px`, width: `${Math.max(1, n.w - 2)}px`, height: `${Math.max(1, n.h - 2)}px` } }))),
+        t.w > 54 && t.h > 26 ? [h('div', { class: 'cut' }, t.i.name), t.h > 46 && h('small', null, size(t.i.size))] : null,
+        nest.map((n) => h('i', { css: { left: `${n.x + 1}px`, top: `${n.y + 1}px`, width: `${Math.max(1, n.w - 2)}px`, height: `${Math.max(1, n.h - 2)}px` } }, n.w > 58 && n.h > 24 && h('span', { class: 'cut' }, n.i.name)))),
       () => [h('b', null, t.i.name), `${size(t.i.size)}, ${Math.round((t.i.size / total) * 100)}% of this folder`, t.i.files > 0 && h('div', null, count(t.i.files, 'file'))]);
     }));
   };

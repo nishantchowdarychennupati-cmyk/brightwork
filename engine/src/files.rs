@@ -3,7 +3,7 @@
 use crate::attrs::{Entry, Kind};
 use crate::guard::is_collection;
 use crate::remove::{Item, Method};
-use crate::util::{file_name, secs};
+use crate::util::{file_name, lock, secs};
 use crate::walk::{self, Dir};
 use crate::Engine;
 use serde_json::{json, Value};
@@ -83,14 +83,14 @@ impl Engine {
     fn add_file(&self, scope: &'static str, f: &Found, group: Option<u32>) -> u64 {
         let mut i = Item::new(scope, &f.path, Method::Trash).size(f.e.alloc, f.free());
         i.group = group;
-        self.reg.lock().unwrap().add(i)
+        lock(&self.reg).add(i)
     }
     fn show(&self, id: u64, f: &Found, used: i64) -> Value {
         json!({ "id": id, "name": file_name(&f.path), "path": self.ctx.short(&f.path), "size": f.e.alloc, "free": f.free(), "kind": kind_of(&file_name(&f.path)), "used": used, "changed": f.e.modified, "created": f.e.created })
     }
 
     pub fn large(&self, min: u64, tell: crate::Tell) -> Result<Value, String> {
-        self.reg.lock().unwrap().reset("large");
+        lock(&self.reg).reset("large");
         let mut v = self.find_files(&[self.ctx.home.clone()], tell, |e| e.alloc >= min);
         if self.pace.stopped() {
             return Err("Stopped".into());
@@ -111,7 +111,7 @@ impl Engine {
     }
 
     pub fn downloads(&self) -> Result<Value, String> {
-        self.reg.lock().unwrap().reset("downloads");
+        lock(&self.reg).reset("downloads");
         let dir = self.ctx.home("Downloads");
         let mut list: Vec<Entry> = walk::entries(&dir).into_iter().filter(|e| !e.name.to_string_lossy().starts_with('.')).collect();
         list.sort_by_key(|e| std::cmp::Reverse(e.created));
@@ -120,7 +120,7 @@ impl Engine {
         let used = self.last_used(&paths);
         let mut out: Vec<Value> = Vec::new();
         for (((p, e), m), u) in paths.iter().zip(&list).zip(sizes).zip(used) {
-            let id = self.reg.lock().unwrap().add(Item::new("downloads", p, Method::Trash).size(m.alloc, m.free));
+            let id = lock(&self.reg).add(Item::new("downloads", p, Method::Trash).size(m.alloc, m.free));
             let u = if u > 0 { u } else { e.accessed.max(e.modified) };
             out.push(json!({ "id": id, "name": file_name(p), "path": self.ctx.short(p), "size": m.alloc, "free": m.free, "kind": if e.kind == Kind::Dir { "folder" } else { kind_of(&file_name(p)) }, "used": u, "changed": m.newest, "created": e.created }));
         }
@@ -129,7 +129,7 @@ impl Engine {
     }
 
     pub fn duplicates(&self, min: u64, tell: crate::Tell) -> Result<Value, String> {
-        self.reg.lock().unwrap().reset("dupes");
+        lock(&self.reg).reset("dupes");
         let files = self.find_files(&[self.ctx.home.clone()], tell, |e| e.logical >= min);
         let mut by: HashMap<u64, Vec<Found>> = HashMap::new();
         let mut seen = std::collections::HashSet::new();
@@ -187,9 +187,9 @@ impl Engine {
         v
     }
 
-    /// The same files again, to be merged instead of removed. Returns numbers for `prepare`.
-    pub fn as_merge(&self, ids: &[u64]) -> Result<Vec<u64>, String> {
-        let mut reg = self.reg.lock().unwrap();
+    /// The same files again, to be merged instead of removed. Returns for each its number and the one for `prepare`.
+    pub fn as_merge(&self, ids: &[u64]) -> Result<Vec<(u64, u64)>, String> {
+        let mut reg = lock(&self.reg);
         reg.reset("merge");
         let groups: std::collections::HashSet<u32> = ids.iter().filter_map(|i| reg.get(*i)).filter(|i| i.scope == "dupes").filter_map(|i| i.group).collect();
         let all: Vec<(u64, Item)> = reg.each("dupes").filter(|(_, i)| i.group.is_some_and(|g| groups.contains(&g))).map(|(k, i)| (k, i.clone())).collect();
@@ -200,14 +200,14 @@ impl Engine {
             i.method = if chosen { Method::Merge } else { Method::Look };
             let n = reg.add(i);
             if chosen {
-                out.push(n);
+                out.push((id, n));
             }
         }
         if out.is_empty() { Err("Choose the extra copies first".into()) } else { Ok(out) }
     }
 
     pub fn similar(&self, tell: crate::Tell) -> Result<Value, String> {
-        self.reg.lock().unwrap().reset("similar");
+        lock(&self.reg).reset("similar");
         const EXT: &[&str] = &["jpg", "jpeg", "png", "heic", "heif", "tif", "tiff", "webp", "avif", "bmp"];
         let mut v = self.find_files(&[self.ctx.home.clone()], tell, |e| e.logical > 10_000 && Path::new(&e.name).extension().is_some_and(|x| EXT.contains(&x.to_string_lossy().to_lowercase().as_str())));
         let left = v.len().saturating_sub(20_000);
@@ -262,7 +262,7 @@ impl Engine {
     /// Files from iCloud Drive and other services that take up space here.
     pub fn cloud(&self, tell: crate::Tell) -> Result<Value, String> {
         self.pace.stop.store(false, Relaxed);
-        self.reg.lock().unwrap().reset("cloud");
+        lock(&self.reg).reset("cloud");
         let mut roots = vec![(self.ctx.lib("Mobile Documents"), "iCloud Drive".to_string(), true)];
         for d in ["Desktop", "Documents"] {
             if synced_with_icloud(&self.ctx.home(d)) {
@@ -277,7 +277,7 @@ impl Engine {
         for (root, tag, icloud) in roots.into_iter().filter(|r| r.0.is_dir()) {
             tell(json!({ "label": tag }));
             for f in self.find_files(&[root], tell, |e| e.alloc >= 1 << 20) {
-                let id = self.reg.lock().unwrap().add(Item::new("cloud", &f.path, if icloud { Method::Evict } else { Method::Look }).size(f.e.alloc, f.free()));
+                let id = lock(&self.reg).add(Item::new("cloud", &f.path, if icloud { Method::Evict } else { Method::Look }).size(f.e.alloc, f.free()));
                 let mut x = self.show(id, &f, f.e.accessed.max(f.e.modified));
                 (x["tag"], x["can"]) = (json!(tag), json!(icloud));
                 out.push(x);

@@ -32,7 +32,7 @@ export function startup() {
   const flip = async (i) => { try { i.on = await call('startupSwitch', i.id, !i.on); } catch (e) { say(e.message); } render(); };
   const kinds = { you: 'For you', everyone: 'For every account', system: 'For the whole system' };
   return [
-    top('Startup items', 'Turning one off stops it now and at every start. Its app may do less.', btn('Login items', () => app('settings', 'login')), btn('Check again', scan)),
+    top('Startup items', 'Turning one off stops it now and at every start. Its app may do less.', btn('Check again', scan)),
     h('div', { class: 'body stack' },
       d.length ? h('div', { class: 'list' }, d.map((i) => { const open = S.open.has(i.label); return h('div', { class: 'group' }, h('div', { class: 'row' }, face(i.app, i.name),
         h('button', { type: 'button', class: 'fold', 'aria-expanded': String(open), onclick: () => { if (open) S.open.delete(i.label); else S.open.add(i.label); render(); } }, h('div', { class: 'grow' }, h('div', { class: 'cut' }, i.name), h('div', { class: 'sub' }, i.level === 'ok' ? (i.signer ? `Made by ${i.signer}` : i.label) : state(i.level, i.why))), line('chevron', 13)),
@@ -40,6 +40,8 @@ export function startup() {
         h('input', { type: 'checkbox', class: 'switch', checked: i.on, 'aria-label': `${i.name} starts by itself`, onclick: (e) => { e.preventDefault(); flip(i); } })),
       open && h('div', { class: 'more' }, h('dl', { class: 'facts', css: { margin: '4px 8px 10px' } }, h('dt', null, 'Name'), h('dd', null, i.label), h('dt', null, 'Starts'), h('dd', null, i.command || i.program || 'Nothing'), h('dt', null, 'File'), h('dd', null, i.path), h('dt', null, 'Made by'), h('dd', null, i.signer || 'Not signed')),
         h('div', { css: { display: 'flex', gap: '8px', padding: '0 8px 6px' } }, show(i.file, i.name), btn('Remove', async () => { const r = await take([i.id], { verb: 'Remove', title: `Startup item ${i.name}` }); if (r) { S.data.startup = prune(d, r.done); render(); } }, 'small')))); })) : empty('Nothing starts by itself'),
+      h('section', null, h('div', { css: { display: 'flex', 'align-items': 'center', gap: '12px', margin: '8px 0' } }, h('div', { class: 'grow' }, h('h2', null, 'Apps that open when you log in'), !S.data.login && h('p', null, 'macOS first asks whether Brightwork may see them.')), !S.data.login && btn('Show them', () => job('Asking macOS', async () => { S.data.login = await call('loginItems'); }))),
+        S.data.login && (S.data.login.length ? h('div', { class: 'list' }, S.data.login.map((i) => h('div', { class: 'row' }, face(i.file, i.name), h('div', { class: 'grow' }, h('div', { class: 'cut' }, i.name), h('div', { class: 'sub cut' }, i.missing ? state('warn', 'Its app no longer exists') : i.path)), btn('Remove', async () => { try { await call('loginItemRemove', i.name); S.data.login = S.data.login.filter((x) => x !== i); say(`${i.name} no longer opens when you log in.`); } catch (e) { say(e.message); } render(); }, 'small', { 'aria-label': `Remove ${i.name} from the login items` })))) : h('p', null, 'No app opens when you log in.'))),
       S.data.meddling && h('section', null, h('h2', { css: { margin: '8px 0' } }, 'Places adware likes to change'), h('div', { class: 'list' }, S.data.meddling.map((c) => h('div', { class: 'row' }, state(c.state, ''), h('div', { class: 'grow' }, h('div', null, c.title), h('div', { class: 'sub' }, c.text)), c.open && btn('Open', () => app('open', c.open), 'small', { 'aria-label': `Open settings: ${c.title}` })))))),
   ];
 }

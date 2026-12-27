@@ -3,7 +3,7 @@
 use crate::apps::{signature, Signature};
 use crate::files::parallel;
 use crate::remove::{quote, Item, Method};
-use crate::util::{file_name, plist, pstr, run, secs, stem};
+use crate::util::{file_name, lock, plist, pstr, run, secs, stem};
 use crate::{walk, Engine};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -54,7 +54,7 @@ fn judge(label: &str, prog: &str, all: &str, missing: bool, sig: &Signature, scr
 
 impl Engine {
     pub fn startup(&self) -> Result<Value, String> {
-        self.reg.lock().unwrap().reset("startup");
+        lock(&self.reg).reset("startup");
         let mut off = HashSet::new();
         let mut running: HashMap<String, bool> = HashMap::new();
         if !self.ctx.fake {
@@ -107,9 +107,10 @@ impl Engine {
                 let script = std::fs::read(&j.prog).is_ok_and(|b| b.starts_with(b"#!")) || SHELLS.contains(&j.prog.as_str());
                 // Inside a fake Mac every path begins with the folder it lies in.
                 let place = if self.ctx.fake { j.prog.replace(&self.ctx.root.display().to_string(), "") } else { j.prog.clone() };
-                let (level, why) = judge(&j.label, &place, &j.all, missing, &sig, script || self.ctx.fake);
+                let own = std::env::current_exe().is_ok_and(|me| me == Path::new(&j.prog));
+                let (level, why) = if own { ("ok", String::new()) } else { judge(&j.label, &place, &j.all, missing, &sig, script || self.ctx.fake) };
                 let app = Path::new(&j.prog).ancestors().filter(|a| a.extension().is_some_and(|x| x == "app")).last();
-                let id = self.reg.lock().unwrap().add(Item::new("startup", &j.file, if j.kind == "you" { Method::Trash } else { Method::Admin }).named(&j.label));
+                let id = lock(&self.reg).add(Item::new("startup", &j.file, if j.kind == "you" { Method::Trash } else { Method::Admin }).named(&j.label));
                 json!({ "id": id, "label": j.label, "name": app.map(stem).unwrap_or_else(|| if j.label.starts_with("homebrew.mxcl.") { j.label[14..].to_string() } else { crate::apps::pretty_id(&j.label) }), "program": j.prog, "command": j.all, "kind": j.kind, "file": j.file,
                     "path": self.ctx.short(&j.file), "on": !off.contains(&j.label) && !j.disabled, "running": running.get(&j.label), "always": j.always, "level": level, "why": why, "app": app,
                     "signer": if sig.apple { "Apple".to_string() } else if j.label.starts_with("homebrew.") { "Homebrew".into() } else { sig.signer } })
@@ -122,7 +123,7 @@ impl Engine {
 
     /// Switches a background job on or off. Its file stays.
     pub fn startup_switch(&self, id: u64, on: bool) -> Result<bool, String> {
-        let item = self.reg.lock().unwrap().get(id).filter(|i| i.scope == "startup").cloned().ok_or("Scan the startup items again")?;
+        let item = lock(&self.reg).get(id).filter(|i| i.scope == "startup").cloned().ok_or("Scan the startup items again")?;
         let label = plist(&item.path).map(|p| pstr(&p, "Label")).filter(|l| !l.is_empty()).unwrap_or(item.name.clone());
         let file = item.path.to_string_lossy().into_owned();
         if self.ctx.fake {
@@ -172,7 +173,7 @@ impl Engine {
                 if extra.is_empty() {
                     add("Website address list", "ok", "Nobody changed which addresses websites lead to.".into(), "");
                 } else {
-                    add("Website address list", "warn", format!("{} website addresses are redirected by /etc/hosts, for example \"{}\". Ad blockers and work tools do this, but adware can too.", extra.len(), extra[0]), "");
+                    add("Website address list", "warn", format!("The file /etc/hosts redirects {}, for example \"{}\". Ad blockers and work tools do this, but adware can too.", if extra.len() == 1 { "one address".into() } else { format!("{} addresses", extra.len()) }, extra[0]), "");
                 }
             }
             Err(_) => add("Website address list", "unknown", "The list could not be read.".into(), ""),

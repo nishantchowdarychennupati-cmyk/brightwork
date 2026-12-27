@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleName</key><string>Brightwork</string>
+	<key>CFBundleDisplayName</key><string>Brightwork</string>
+	<key>CFBundleIdentifier</key><string>local.brightwork</string>
+	<key>CFBundleExecutable</key><string>Brightwork</string>
+	<key>CFBundleIconFile</key><string>icon</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+	<key>CFBundleShortVersionString</key><string>@VERSION@</string>
+	<key>CFBundleVersion</key><string>@VERSION@</string>
+	<key>LSMinimumSystemVersion</key><string>13.0</string>
+	<key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+	<key>NSHighResolutionCapable</key><true/>
+	<key>NSRequiresAquaSystemAppearance</key><false/>
+	<key>NSSupportsAutomaticGraphicsSwitching</key><true/>
+	<key>NSAppleEventsUsageDescription</key><string>Brightwork asks Finder to move system apps to the Trash, and System Events for the apps that open when you log in.</string>
+	<key>NSDesktopFolderUsageDescription</key><string>Brightwork looks for large files and copies on your desktop.</string>
+	<key>NSDocumentsFolderUsageDescription</key><string>Brightwork looks for large files and copies in your documents.</string>
+	<key>NSDownloadsFolderUsageDescription</key><string>Brightwork shows what your downloads take up.</string>
+	<key>NSRemovableVolumesUsageDescription</key><string>Brightwork empties the Trash of this disk.</string>
+	<key>NSNetworkVolumesUsageDescription</key><string>Brightwork does not need your network disks. You can say no.</string>
+	<key>NSPhotoLibraryUsageDescription</key><string>Brightwork leaves your photo library alone. You can say no.</string>
+	<key>NSAppleMusicUsageDescription</key><string>Brightwork leaves your music library alone. You can say no.</string>
+</dict>
+</plist>

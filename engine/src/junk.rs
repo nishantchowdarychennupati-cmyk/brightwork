@@ -6,7 +6,7 @@ use crate::busy::Busy;
 use crate::guard::{CACHE_NAMES, MODEL_STORES};
 use crate::remove::{Item, Method};
 use crate::rules::{After, Group, MODELS, NOT_AN_APP_CACHE, RULES};
-use crate::util::{file_name, now, plist, run, secs, stem, DAY};
+use crate::util::{days_ago, file_name, lock, now, plist, run, secs, stem, DAY};
 use crate::{projects, walk, Engine};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
@@ -66,7 +66,7 @@ impl Find {
 impl Engine {
     pub fn scan_junk(&self, tell: crate::Tell) -> Result<Value, String> {
         self.pace.stop.store(false, std::sync::atomic::Ordering::Relaxed);
-        self.reg.lock().unwrap().reset("junk");
+        lock(&self.reg).reset("junk");
         tell(json!({ "label": "Looking at installed apps", "done": 0, "total": 6 }));
         let apps = self.find_apps();
         let busy = Busy::now(&self.ctx);
@@ -85,7 +85,7 @@ impl Engine {
         tell(json!({ "label": "Looking for old projects", "done": 3, "total": 6 }));
         for p in projects::find(self) {
             let mut x = Find::new("projects", &p.project, &p.project, "", if p.name == "node_modules" || p.name == "Pods" { After::Download } else { After::Rebuild }, false, Item::new("junk", &p.path, Method::Trash).named(p.name.clone()));
-            x.what = format!("Last worked on {} days ago.", (now() - p.last) / DAY);
+            x.what = format!("Last worked on {}.", days_ago(p.last));
             x.min = 1 << 20;
             f.push(x);
         }
@@ -107,7 +107,7 @@ impl Engine {
 
         // Rows, in the order they were found.
         let mut rows: BTreeMap<(usize, String), (Value, Vec<Value>)> = BTreeMap::new();
-        let mut reg = self.reg.lock().unwrap();
+        let mut reg = lock(&self.reg);
         for (mut x, m) in f.into_iter().zip(sizes) {
             let (alloc, free) = x.size.map(|s| (s, s)).unwrap_or((m.alloc, m.free));
             if alloc < x.min && x.size.is_none() {
@@ -365,7 +365,7 @@ impl Engine {
             let name = info.get("Device Name").and_then(|v| v.as_string()).unwrap_or("A device").to_string();
             let when = info.get("Last Backup Date").and_then(|v| v.as_date()).map(|d| std::time::SystemTime::from(d).duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)).unwrap_or(e.modified);
             let mut x = Find::new("backups", file_name(&p), &name, "", After::Never, false, Item::new("junk", &p, Method::Trash).named(format!("Backup of {name}")));
-            x.what = format!("{}, backed up {} days ago.", info.get("Product Name").and_then(|v| v.as_string()).unwrap_or("Device"), (now() - when) / DAY);
+            x.what = format!("{}, backed up {}.", info.get("Product Name").and_then(|v| v.as_string()).unwrap_or("Device"), days_ago(when));
             f.push(x);
         }
         for p in self.ctx.expand("~/Library/Containers/com.apple.mail/Data/Library/Mail Downloads/*") {

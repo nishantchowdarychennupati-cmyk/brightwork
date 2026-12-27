@@ -1,5 +1,6 @@
 //! Walks folders on several threads and adds up what is inside.
 
+use crate::util::lock;
 use crate::attrs::{self, Entry, Kind};
 use std::collections::HashMap;
 use std::io;
@@ -49,7 +50,7 @@ pub fn traverse<S: Send>(
                     let (mut buf, mut entries, mut more) = (Vec::new(), Vec::new(), Vec::new());
                     loop {
                         let dir = {
-                            let mut q = queue.lock().unwrap();
+                            let mut q = lock(&queue);
                             loop {
                                 if pace.stopped() {
                                     wake.notify_all();
@@ -70,7 +71,7 @@ pub fn traverse<S: Send>(
                         let r = attrs::list(&dir.path, &mut buf, &mut |e| entries.push(e));
                         pace.files.fetch_add(entries.len() as u64, Relaxed);
                         visit(&mut s, &dir, r.map(|_| &mut entries), &mut more);
-                        let mut q = queue.lock().unwrap();
+                        let mut q = lock(&queue);
                         q.1 -= 1;
                         q.0.append(&mut more);
                         wake.notify_all();

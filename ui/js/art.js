@@ -50,7 +50,7 @@ export function porthole() {
       <g class="sea"><path d="${wave(6, 13, 8)}" class="deep drift slow"/><path d="${wave(0, 10, 8)}" class="foam drift"/></g>
       <g class="keep"><path d="${wave(0, 7, 8)}" class="water drift"/></g>
       <g class="marks">${marks}</g>
-      <path d="M92 132a128 128 0 0 1 62-58" class="wo" stroke-width="13" stroke-linecap="round" opacity=".32"/>
+      <path d="M292 104a132 132 0 0 1 36 62" class="wo" stroke-width="12" stroke-linecap="round" opacity=".3"/>
     </g>
     <circle cx="200" cy="200" r="172" fill="none" stroke="url(#ring)" stroke-width="38"/>
     <circle cx="200" cy="200" r="152" fill="none" class="rim" stroke-width="5"/><circle cx="200" cy="200" r="190" fill="none" class="rim" stroke-width="2"/>

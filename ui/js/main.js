@@ -1,4 +1,4 @@
-import { S, h, onPaint, render, call, app, size, say, btn, progress, count, level, onEvent, clearFoot, job } from './lib.js';
+import { S, h, onPaint, render, call, app, size, progress, level, onEvent, heard, clearFoot } from './lib.js';
 import { emblem } from './art.js';
 import { checkup } from './checkup.js';
 import { found, room } from './cleanup.js';
@@ -72,23 +72,14 @@ async function tick() {
     if (S.page === 'speed' && S.tab.speed === 'memory' && !document.querySelector('dialog[open]')) { S.data.activity = await call('activity'); render(); } else if (!S.job) drawSide();
   } catch { /* the next round tries again */ }
 }
-let asked = new Set();
-async function watch() {
-  if (document.hidden || !S.settings.watch_trash || S.job) return;
-  try {
-    const list = await call('trashedApps');
-    const fresh = list.find((a) => !asked.has(a.bundle));
-    list.forEach((a) => asked.add(a.bundle));
-    if (watch.ready && fresh) say(`${fresh.name} is in the Trash.`, btn('Clear up after it', () => gone(fresh)), true);
-    watch.ready = true;
-  } catch { /* no access to the Trash */ }
-}
-
+/** Something the menu bar asked for before this window could hear it. */
+const pending = async () => { const m = await app('pending'); if (m) heard(m); };
 onEvent((m) => {
   if (m.event === 'open') go(m.page || 'checkup', m.tab);
   if (m.event === 'drop') { document.body.classList.remove('drop'); if (m.files && m.files.length) dropped(m.files); }
   if (m.event === 'hover') document.body.classList.toggle('drop', m.on);
   if (m.event === 'trashed') gone(m.app);
+  if (m.event === 'pending') pending();
 });
 document.addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key >= '1' && e.key <= '9') { const id = Object.keys(PAGES)[+e.key - 1]; if (id) { e.preventDefault(); go(id); } }
@@ -102,7 +93,6 @@ document.addEventListener('visibilitychange', async () => { if (!document.hidden
   [S.settings, S.access, S.live, S.info, S.trend] = await Promise.all([call('settings'), call('access'), call('live'), app('info').then((i) => i || {}), call('trend')]);
   render();
   setInterval(tick, 3000);
-  setInterval(watch, 5000);
-  watch();
+  pending();
 })();
-window.brightwork = { S, go, render };
+window.brightwork = { S, go, render, heard };

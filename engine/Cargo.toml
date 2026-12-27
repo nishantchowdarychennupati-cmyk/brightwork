@@ -21,3 +21,7 @@ objc2-app-kit = "0.3"
 # Pictures are decoded by macOS itself. This crate only stands in for it in tests on other systems.
 [target.'cfg(not(target_os = "macos"))'.dependencies]
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+
+# The preview server draws a few pictures for its fake Mac.
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }

@@ -2,6 +2,7 @@
 //! and for its tests; it is not part of the app.
 //!
 //!     cargo run -p brightwork-engine --example serve -- 7070
+//!     cargo run -p brightwork-engine --example serve -- build     (only makes the fake Mac and prints where it is)
 
 #[path = "../dev/fixture.rs"]
 #[allow(dead_code)]
@@ -19,8 +20,11 @@ type Listeners = Arc<Mutex<Vec<mpsc::Sender<String>>>>;
 fn main() {
     let port = std::env::args().nth(1).unwrap_or("7070".into());
     let mac = fixture::build(&format!("ui-{port}"));
-    #[cfg(not(target_os = "macos"))]
     decorate(&mac);
+    if port == "build" {
+        println!("{}", mac.root.display());
+        return std::mem::forget(mac);
+    }
     let ui = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../ui");
     let engine = Arc::new(Engine::new(Ctx::fake(&mac.root)));
     let listeners: Listeners = Default::default();
@@ -93,7 +97,6 @@ fn answer(mut s: TcpStream, engine: Arc<Engine>, listeners: Listeners, ui: PathB
 }
 
 /// Pictures to compare, icons for the apps, and a few weeks of history, so every page has something to show.
-#[cfg(not(target_os = "macos"))]
 fn decorate(m: &fixture::FakeMac) {
     use image::{Rgb, RgbImage, Rgba, RgbaImage};
     let shot = |hue: f32, zoom: f32| RgbImage::from_fn(900, 600, |x, y| {
@@ -124,7 +127,7 @@ fn decorate(m: &fixture::FakeMac) {
     let free = |i: i64| (92.0 - i as f64 * 0.62 + (i as f64 * 1.3).sin() * 1.4) * 1e9;
     let v: Vec<(i64, u64)> = (0..45).map(|i| (day - 44 + i, free(i) as u64)).collect();
     m.put("Users/me/Library/Application Support/Brightwork/space.json", &serde_json::to_vec(&v).unwrap());
-    m.put("Users/me/Library/Application Support/Brightwork/casks.json", br#"[{"token":"chat","version":"9.0","artifacts":[{"app":["Chat.app"]}]},{"token":"paint","version":"2.4","artifacts":[{"app":["Paint.app"]}]},{"token":"google-chrome","version":"140.0","artifacts":[{"app":["Google Chrome.app"]}]}]"#);
+    m.put("Users/me/Library/Application Support/Brightwork/casks.json", br#"[{"token":"chat","version":"9.0","homepage":"https://chat.example/","artifacts":[{"app":["Chat.app"]}]},{"token":"paint","version":"2.4","artifacts":[{"app":["Paint.app"]}]},{"token":"google-chrome","version":"140.0","artifacts":[{"app":["Google Chrome.app"]}]}]"#);
     let x = "Library/Apple/System/Library/CoreServices/XProtect.bundle/Contents/Resources";
     m.put(format!("{x}/XProtect.meta.plist"), fixture::plist("<key>Version</key><integer>5300</integer>").as_bytes());
     m.put(format!("{x}/XProtect.yara"), b"rule X { meta: description = \"MACOS.TEST\" strings: $a = \"very evil\" condition: $a }");

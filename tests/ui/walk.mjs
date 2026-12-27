@@ -3,7 +3,7 @@
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { strict as assert } from 'node:assert';
-import { existsSync } from 'node:fs';
+import { existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -32,7 +32,7 @@ try {
   await b('Start').click();
   await b('Start checkup').waitFor(); await shot('01-start');
   await b('Start checkup').click();
-  await b('Check again').waitFor({ timeout: 30000 }); await shot('02-checkup');
+  await b('Look through it').waitFor({ timeout: 30000 }); await shot('02-checkup');
 
   await nav('Cleanup'); await main.getByText('App caches').first().waitFor(); await shot('03-cleanup');
   await main.getByRole('button', { name: /^Developer files/ }).click(); await main.getByText('JetBrains editors').waitFor(); await main.getByText('Homebrew downloads').click(); await shot('04-developer');
@@ -45,13 +45,13 @@ try {
 
   await nav('Files'); await b('Look for files').click(); await main.getByText('No file in your home').or(main.getByText('trip.mov')).first().waitFor(); await shot('08-large');
   await tab('Duplicates'); await main.getByText('Probably the original').waitFor(); await b('Tick all extra copies').click(); await shot('09-duplicates');
-  await b('Merge').click(); await p.locator('dialog').getByText('will share storage').waitFor(); await sheet('Merge').click(); await main.getByText('Probably the original').waitFor(); assert(has('Users/me/Desktop/report copy.pdf'), 'merging keeps every file');
+  await b('Merge').click(); await p.locator('dialog').getByText('will share storage').waitFor(); await sheet('Merge').click(); await p.locator('#bar').getByText('saved by merging').waitFor(); await main.getByText('No copies').waitFor(); assert(has('Users/me/Desktop/report copy.pdf'), 'merging keeps every file');
   await tab('Similar pictures'); await b('Compare pictures').click(); await b('Tick all but the best').click(); await p.waitForTimeout(700); await shot('10-similar');
   assert.equal(await main.locator('.thumbs').count(), 2);
   await b('Move to Trash').click(); await sheet('Move to Trash').click(); await p.locator('#bar').getByText('moved to the Trash').waitFor(); assert(has('Users/me/Pictures/Trip/harbour.png') && !has('Users/me/Pictures/Trip/harbour small.jpg'));
   await tab('Downloads'); await b('Look for files').click(); await main.getByText('Paint.dmg').first().waitFor(); await tab('iCloud'); await b('Look for files').click(); await main.getByText('talk.key').first().waitFor();
 
-  await nav('Space map'); await b('Map my home folder').click(); await main.locator('.map button').first().waitFor(); await shot('11-space');
+  await nav('Space map'); await b('Map my home folder').click(); await main.locator('.map button').first().waitFor(); await main.locator('.map button').first().hover(); await shot('11-space');
   await main.locator('.map').getByRole('button', { name: /^Movies/ }).click(); await main.getByText('trip.mov').first().waitFor(); await b('Home').click();
 
   await nav('Applications'); await b('List apps').or(main.getByPlaceholder('Find an app')).first().click(); await main.getByText('Notes Pro').first().waitFor(); await shot('12-apps');
@@ -68,7 +68,7 @@ try {
 
   await nav('Speed'); await main.getByText('Apps that are open').waitFor(); await p.waitForTimeout(3300); await shot('20-memory');
   await tab('Health'); await main.getByText('of the charge it could hold').waitFor(); await shot('21-health'); await tab('Fixes'); await main.getByText('Thumbnails are blank').waitFor(); await shot('22-fixes');
-  await nav('History'); await main.getByText('What you removed').waitFor(); await shot('23-history');
+  await nav('History'); await main.getByText('What you removed').waitFor(); await main.locator('.chart').hover(); await shot('23-history');
   await main.getByRole('button', { name: /Put back everything from Uninstalled Paint/ }).click(); await p.locator('#bar').getByText('put back').waitFor(); assert(has('Applications/Paint.app'));
   await nav('Settings'); await main.getByText('Full Disk Access').waitFor(); await b('5 min').click(); await shot('24-settings');
   await p.setViewportSize({ width: 320, height: 480 }); await p.goto(`http://127.0.0.1:${port}/menu.html`); await p.getByText('Processor').waitFor(); await p.waitForTimeout(2500); await shot('25-menu');
@@ -82,4 +82,5 @@ try {
 } finally {
   await browser.close();
   server.kill();
+  if (root.includes('brightwork-ui-')) rmSync(root, { recursive: true, force: true });
 }

@@ -43,7 +43,7 @@ function reviewing() {
   };
   const keep = files.filter((f) => f.kind === 'data');
   return [
-    top(left ? `${v[0].name} is in the Trash` : v.length === 1 ? `Uninstall ${v[0].name}` : `Uninstall ${v.length} apps`, left ? 'It left these files behind. Everything ticked moves to the Trash too.' : 'Everything ticked moves to the Trash together. History can put it all back.', btn('Back', back)),
+    top(left ? `${v[0].name} is in the Trash` : v.length === 1 ? `Uninstall ${v[0].name}` : `Uninstall ${v.length} apps`, left ? 'It left these files behind. Everything ticked moves to the Trash too.' : v.some((a) => a.files.some((f) => /^\/Library\/(LaunchDaemons|PrivilegedHelperTools)\//.test(f.path))) ? 'Everything ticked moves to the Trash together. History can put it back, except helpers that run as administrator.' : 'Everything ticked moves to the Trash together. History can put it back.', btn('Back', back)),
     h('div', { class: 'body stack' }, v.map((a) => h('section', null,
       h('div', { css: { display: 'flex', gap: '12px', 'align-items': 'center', 'margin-bottom': '8px' } }, face(a.file, a.name, true), h('div', { class: 'grow' }, h('h2', null, a.name), h('p', null, [a.size ? size(a.size) : '', a.signer ? `made by ${a.signer}` : ''].filter(Boolean).join(', ')))),
       a.files.length === 0 ? h('p', null, 'No other files belong to it.') : h('div', { class: 'list' }, Object.keys(KIND).filter((k) => a.files.some((f) => f.kind === k)).map((k) => h('div', { class: 'group' }, h('div', { class: 'row lead', css: { 'min-height': '32px', 'padding-bottom': '0' } }, h('h3', { class: 'grow' }, KIND[k])),
@@ -70,10 +70,10 @@ export function uninstall() {
   };
   draw();
   const set = (x) => { S.filter.apps = Object.assign(f, x); render(); };
-  const chosen = () => d.filter((a) => S.picked.has(a.id));
+  const chosen = () => d.filter((a) => S.picked.has(a.id)), kinds = Object.entries(names).filter(([k]) => d.some(tests[k]));
   return [
     top('Uninstaller', 'Apps that belong to macOS are left out.', h('input', { type: 'search', placeholder: 'Find an app', 'aria-label': 'Find an app', value: f.q, oninput: (e) => { f.q = e.target.value; S.filter.apps = f; draw(); } }), btn('List again', list)),
-    h('div', { class: 'body stack' }, h('div', { class: 'chips' }, chips([['', 'All'], ...Object.entries(names).filter(([k]) => d.some(tests[k]))], f.show, (k) => set({ show: k })), h('span', { class: 'grow' }), h('span', { class: 'aside' }, 'Sort by'), chips([['size', 'Size'], ['used', 'Longest unused'], ['name', 'Name']], sort, (k) => { S.sort.apps = k; render(); })), box),
+    h('div', { class: 'body stack' }, h('div', { class: 'chips' }, kinds.length > 0 && chips([['', 'All'], ...kinds], f.show, (k) => set({ show: k })), h('span', { class: 'grow' }), h('span', { class: 'aside' }, 'Sort by'), chips([['size', 'Size'], ['used', 'Longest unused'], ['name', 'Name']], sort, (k) => { S.sort.apps = k; render(); })), box),
     foot(() => { const c = chosen(); return h('div', { class: 'foot' }, h('span', { class: 'grow' }, c.length ? `${count(c.length, 'app')} chosen, ${size(sum(c))}` : 'Choose the apps you want to remove'), btn('Continue', () => review(c.map((a) => a.id)), 'go', { disabled: !c.length })); }),
   ];
 }
@@ -89,7 +89,7 @@ export function updates() {
   const act = { brew: ['Update', up], tool: ['Update', up], store: ['Open App Store', (u) => app('open', `macappstore://apps.apple.com/app/id${u.key}`)], app: ['Open app to update', (u) => app('launch', u.file)], site: ['Open app', (u) => app('launch', u.file)] };
   return [
     top('Updates', `${count(d.checked, 'app')} checked.${d.unknown.length ? ` Nobody publishes the newest version of ${d.unknown.slice(0, 3).join(', ')}${d.unknown.length > 3 ? ` and ${d.unknown.length - 3} more` : ''}.` : ''}`, brew.length > 1 && btn(`Update ${brew.length} with Homebrew`, () => job('Updating', async () => { for (const u of [...brew]) { S.job.label = `Updating ${u.name}`; render(); try { await call('brewUpgrade', u.key, u.kind === 'tool'); d.items = d.items.filter((x) => x !== u); } catch (e) { say(`${u.name}: ${e.message}`); } } }, 'apps/updates')), btn('Look again', scan)),
-    h('div', { class: 'body' }, d.items.length ? h('div', { class: 'list' }, d.items.map((u) => h('div', { class: 'row' }, face(u.file, u.name), h('div', { class: 'grow' }, h('div', { class: 'cut' }, u.name), h('div', { class: 'sub' }, `${u.from || '?'}, newest is ${u.to}`)), u.notes && btn('What is new', () => app('open', u.notes), 'text'), btn(act[u.kind][0], () => act[u.kind][1](u), 'small', { 'aria-label': `${act[u.kind][0]}: ${u.name}` })))) : empty('Everything is up to date', 'Of the apps that could be checked.')),
+    h('div', { class: 'body' }, d.items.length ? h('div', { class: 'list' }, d.items.map((u) => h('div', { class: 'row' }, face(u.file, u.name), h('div', { class: 'grow' }, h('div', { class: 'cut' }, u.name), h('div', { class: 'sub' }, `${u.from || '?'}, newest is ${u.to}`)), u.notes && btn('What is new', () => app('open', u.notes), 'text'), u.home && btn('Website', () => app('open', u.home), 'text', { 'aria-label': `Website of ${u.name}` }), btn(act[u.kind][0], () => act[u.kind][1](u), 'small', { 'aria-label': `${act[u.kind][0]}: ${u.name}` })))) : empty('Everything is up to date', 'Of the apps that could be checked.')),
   ];
 }
 

@@ -1,35 +1,64 @@
 # Brightwork
 
-A personal Mac cleanup tool. Everything runs on your Mac: no account and no tracking.
-Only the update check goes online: it asks the App Store, Homebrew and each developer's own update server.
+A cleaner for one Mac: yours. It finds what can go, explains it, and removes nothing you have not seen.
+
+**[Download Brightwork.dmg](https://github.com/nishantchowdarychennupati-cmyk/brightwork/raw/downloads/Brightwork.dmg)**
+for Macs with Apple silicon (M1 and later) and macOS 13 or later. The repository is private, so you have to be signed
+in to GitHub.
 
 ## Install
 
-You need [Node.js](https://nodejs.org) 22.12 or newer. In Terminal, inside this folder:
+1. Open the DMG and drag Brightwork onto the Applications folder.
+2. Open Terminal, paste this line and press Return:
 
-    npm install
-    npm run install-app
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/Brightwork.app
+   ```
 
-This builds the app and puts it in `~/Applications`. To try it without installing, use `npm start`.
+3. Open Brightwork and allow Full Disk Access when it asks.
 
-Then open System Settings > Privacy & Security > Full Disk Access, turn on Brightwork and reopen it.
-macOS may also ask for App Management the first time you uninstall an app.
-Reinstalling changes the app's signature, so you may have to turn these on again.
+macOS blocks apps from the internet whose makers do not pay Apple for a developer account. The line lifts that block
+for this app and nothing else.
 
-## What it removes, and how
+## What it does
 
-- App caches, logs, developer caches and privacy items are deleted for good.
-- System-wide caches ask for your password. Apps rebuild caches.
-- Emptying the Trash is permanent.
-- Everything else moves to the Trash: apps, large files, duplicates, installers, device backups.
-- You confirm every removal. Paths are checked again right before removal (`src/core/registry.js`).
-- One verified copy of a duplicate always stays.
+| Page | What you find there |
+| --- | --- |
+| Checkup | One look at everything: what can go, malware, startup items, security, copies, updates |
+| Cleanup | Caches, logs, installers, old backups, AI models, developer files, old projects. Each entry says what happens when it goes. "Make room" picks what you would miss least until there is enough |
+| Files | Large files, exact copies (remove or merge them), similar pictures, downloads, iCloud files kept on this Mac |
+| Space map | Every folder as large as it is, and what has grown since the last scan |
+| Applications | Uninstall with everything an app left behind and why it belongs to it, updates, leftovers, plug-ins |
+| Protection | Apple's malware rules on demand, startup items, traces, browser extensions, Wi-Fi networks, app permissions, security settings |
+| Speed | Memory, battery and SSD health, fixes for certain problems |
+| History | What was removed, and a button to put it back |
 
-## Make a DMG
+A small panel in the menu bar shows disk, processor, memory, network and battery. When you drag an app to the Trash,
+Brightwork offers to clear up what it left behind.
 
-`npm run dmg` builds one in `dist/`.
+Nothing leaves your Mac. Only the update check uses the internet: it asks the App Store, the makers of your apps and
+Homebrew for the newest versions.
 
-## Tests
+How it decides what may go: [docs/safety.md](docs/safety.md). What it learned from other tools:
+[docs/credits.md](docs/credits.md).
 
-`npm test` checks the scan and removal rules against a fake Mac in a temp folder.
-`npm run test:ui` clicks through the app; it needs Playwright (`npm i --no-save playwright`).
+## Work on it
+
+| Folder | What is in it |
+| --- | --- |
+| `engine` | Everything that reads or removes files, in Rust. No window, no web page |
+| `app` | The Mac app around it: windows, menu bar, permissions. Uses the web view that is part of macOS |
+| `ui` | The pages, in plain HTML, CSS and JavaScript. No build step |
+
+```bash
+cargo test -p brightwork-engine
+```
+
+```bash
+cargo run -p brightwork-engine --example serve -- 7070
+```
+
+The second line shows the interface in a browser at <http://127.0.0.1:7070>, with the real engine and a fake Mac.
+`scripts/bundle.sh` builds the DMG on a Mac. Every push to `main` does the same on GitHub's Mac and replaces the
+download. That uses GitHub's free minutes for private repositories, and Macs cost ten times as much as Linux: a build
+takes about 100 of the 2,000 minutes you get each month.

@@ -2,7 +2,7 @@
 
 use crate::attrs::Kind;
 use crate::remove::{Item, Method};
-use crate::util::{file_name, now};
+use crate::util::{file_name, lock, now};
 use crate::walk::{self, Dir};
 use crate::Engine;
 use serde_json::{json, Map, Value};
@@ -179,16 +179,16 @@ impl Engine {
         }
         let mut t = Tree { root: root.clone(), nodes, ids: HashMap::new(), denied, grown: json!([]) };
         t.grown = self.compare(&t);
-        *self.tree.lock().unwrap() = Some(t);
-        self.reg.lock().unwrap().reset("space");
+        *lock(&self.tree) = Some(t);
+        lock(&self.reg).reset("space");
         drop(g);
         self.space_view(None)
     }
 
     /// One folder of the last scan.
     pub fn space_view(&self, path: Option<&str>) -> Result<Value, String> {
-        let mut lock = self.tree.lock().unwrap();
-        let t = lock.as_mut().ok_or("Scan first")?;
+        let mut tree = lock(&self.tree);
+        let t = tree.as_mut().ok_or("Scan first")?;
         let at = match path {
             Some(p) => t.find(&t.real(Path::new(p))).ok_or("This folder is not in the map")?,
             None => 0,
@@ -207,7 +207,7 @@ impl Engine {
                 // Only your own files can go from here. Settings and hidden folders have pages of their own.
                 let first = p.strip_prefix(&self.ctx.home).ok().and_then(|r| r.components().next()).map(|c| c.as_os_str().to_string_lossy().into_owned());
                 let mine = first.is_some_and(|f| f != "Library" && !f.starts_with('.')) && g.check(&p, crate::guard::How::Trash, None).is_ok();
-                let id = mine.then(|| *t.ids.entry(k).or_insert_with(|| self.reg.lock().unwrap().add(Item::new("space", &p, Method::Trash).size(n.size, n.size))));
+                let id = mine.then(|| *t.ids.entry(k).or_insert_with(|| lock(&self.reg).add(Item::new("space", &p, Method::Trash).size(n.size, n.size))));
                 // The two largest things inside, for the outer ring of the picture.
                 let mut inner: Vec<(&str, u64)> = n.kids.iter().map(|i| &t.nodes[*i as usize]).filter(|x| !x.gone && x.size > n.size / 40).map(|x| (&*x.name, x.size)).collect();
                 inner.sort_by_key(|x| std::cmp::Reverse(x.1));

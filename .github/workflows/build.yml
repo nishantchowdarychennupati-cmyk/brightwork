@@ -1,0 +1,56 @@
+# Tests and builds Brightwork on a real Mac and puts the DMG on the branch "downloads".
+name: Build on a Mac
+on:
+  push:
+    branches: [main]
+    paths: ["engine/**", "app/**", "ui/**", "tests/**", "scripts/**", "docs/credits.md", "Cargo.*", ".github/workflows/build.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: build
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: mac-${{ hashFiles('Cargo.lock') }}
+      - name: Test the engine on a fake Mac
+        run: cargo test --locked -p brightwork-engine --lib --test fake_mac
+      - name: Test the engine on this Mac
+        run: |
+          mkdir -p report
+          sw_vers; sysctl -n machdep.cpu.brand_string hw.model
+          BRIGHTWORK_REAL=1 cargo test --locked -p brightwork-engine --test real_mac -- --nocapture --test-threads=1 2>&1 | tee report/real-mac-tests.txt
+      - name: Build the app and the DMG
+        run: scripts/bundle.sh
+      - name: Keep what was compiled for the next build
+        if: always() && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: mac-${{ hashFiles('Cargo.lock') }}
+      - name: Install it from the DMG and try it
+        run: scripts/try-on-mac.sh
+      - name: Put the DMG on the branch "downloads"
+        run: scripts/publish.sh downloads
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Keep the pictures of a failed build
+        if: failure()
+        run: scripts/publish.sh failed-build
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

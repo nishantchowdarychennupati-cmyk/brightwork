@@ -6,7 +6,7 @@
 
 use crate::busy::Busy;
 use crate::guard::{Guard, How, Ident};
-use crate::util::{file_name, now, run, secs};
+use crate::util::{file_name, lock, now, run, secs};
 use crate::Engine;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -157,7 +157,7 @@ impl Engine {
     pub fn prepare(&self, ids: &[u64]) -> Result<Value, String> {
         let g = self.guard();
         let busy = Busy::now(&self.ctx);
-        let mut reg = self.reg.lock().unwrap();
+        let mut reg = lock(&self.reg);
         let mut seen = HashSet::new();
         let ids: Vec<u64> = ids.iter().copied().filter(|i| seen.insert(*i)).collect();
         let (mut ok, mut kept, mut rows) = (Vec::new(), Vec::new(), Vec::new());
@@ -187,7 +187,7 @@ impl Engine {
     /// Runs the plan that was shown, once.
     pub fn execute(&self, token: &str, count: u64, bytes: u64, title: &str, tell: crate::Tell) -> Result<Value, String> {
         let ids = {
-            let mut reg = self.reg.lock().unwrap();
+            let mut reg = lock(&self.reg);
             match reg.plan.take() {
                 Some((t, ids, b)) if t.to_string() == token && ids.len() as u64 == count && b == bytes => ids,
                 _ => return Err("The list changed in the meantime. Please look at it again".into()),
@@ -199,7 +199,7 @@ impl Engine {
         let free_before = self.free_space();
         let chosen: HashSet<u64> = ids.iter().copied().collect();
         let items: Vec<(u64, Item)> = {
-            let reg = self.reg.lock().unwrap();
+            let reg = lock(&self.reg);
             ids.iter().filter_map(|i| reg.items.get(i).map(|x| (*i, x.clone()))).collect()
         };
         let batch = format!("{}-{}", now(), token);
@@ -288,18 +288,23 @@ impl Engine {
         }
         if !admin.is_empty() && !self.pace.stopped() {
             tell(json!({ "label": "Waiting for your password" }));
-            match self.admin_remove(&admin) {
-                Ok(places) => {
-                    for ((id, i), to) in admin.iter().zip(places) {
+            for ((id, i), r) in admin.iter().zip(self.admin_remove(&admin)) {
+                match r {
+                    Ok(to) => {
                         done.push(*id);
-                        records.push(record(i, &self.ctx.short(&i.path), to.as_deref()));
-                        if to.is_some() { trashed += i.free } else { other += i.free }
+                        records.push(record(i, &self.ctx.short(&i.path), to.as_ref().map(|t| t.0.as_path())));
+                        if let Some((_, owner)) = &to {
+                            records.last_mut().unwrap()["owner"] = json!(owner);
+                            trashed += i.free
+                        } else {
+                            other += i.free
+                        }
                     }
+                    Err(reason) => failed.push(Failure { id: *id, name: i.name.clone(), path: self.ctx.short(&i.path), reason, quit: None }),
                 }
-                Err(e) => failed.extend(admin.iter().map(|(id, i)| Failure { id: *id, name: i.name.clone(), path: self.ctx.short(&i.path), reason: e.clone(), quit: None })),
             }
         }
-        self.reg.lock().unwrap().drop_ids(&done);
+        lock(&self.reg).drop_ids(&done);
         let undo = hold.finish()?;
         let stopped = self.pace.stopped();
         if !records.is_empty() {
@@ -311,7 +316,7 @@ impl Engine {
 
     /// The copy that stays: the first of the group that was not chosen and has not changed.
     fn keeper(&self, group: u32, scope: &str, chosen: &HashSet<u64>) -> Option<PathBuf> {
-        let reg = self.reg.lock().unwrap();
+        let reg = lock(&self.reg);
         let mut v: Vec<_> = reg.items.iter().filter(|(id, i)| i.group == Some(group) && i.scope == scope && !chosen.contains(id)).collect();
         v.sort_by_key(|(id, _)| **id);
         v.into_iter().find(|(_, i)| i.ident.is_some() && Ident::of(&i.path) == i.ident).map(|(_, i)| i.path.clone())
@@ -349,36 +354,46 @@ impl Engine {
     }
 
     /// One password prompt for the whole list. Caches and logs are deleted, anything else goes to your Trash.
-    fn admin_remove(&self, items: &[(u64, Item)]) -> Result<Vec<Option<PathBuf>>, String> {
+    /// For what went to the Trash: where it is now, and who owned it before.
+    fn admin_remove(&self, items: &[(u64, Item)]) -> Vec<Result<Option<(PathBuf, String)>, String>> {
+        use std::os::unix::fs::MetadataExt;
         let trash = self.ctx.home(".Trash");
-        let mut script = String::from("set -e\n");
-        let mut places = Vec::new();
+        let mut script = String::new();
+        let (mut places, mut taken) = (Vec::new(), HashSet::new());
         for (_, i) in items {
-            let p = i.path.to_string_lossy();
+            let p = quote(&i.path.to_string_lossy());
             let dir = i.path.parent().map(file_name).unwrap_or_default();
             if dir == "Caches" || dir == "Logs" {
-                script += &format!("/bin/rm -rf -- {}\n", quote(&p));
+                script += &format!("/bin/rm -rf -- {p}\n");
                 places.push(None);
                 continue;
             }
             if dir == "LaunchDaemons" {
-                script += &format!("/bin/launchctl bootout system {} 2>/dev/null || true\n", quote(&p));
+                script += &format!("/bin/launchctl bootout system {p} 2>/dev/null || true\n");
             } else if dir == "LaunchAgents" {
-                script += &format!("/bin/launchctl bootout gui/{} {} 2>/dev/null || true\n", self.ctx.uid, quote(&p));
+                script += &format!("/bin/launchctl bootout gui/{} {p} 2>/dev/null || true\n", self.ctx.uid);
             }
-            let to = free_name(&trash, &file_name(&i.path));
-            script += &format!("/bin/mv -n -- {} {}\n/usr/sbin/chown -R {} {}\n", quote(&p), quote(&to.to_string_lossy()), self.ctx.uid, quote(&to.to_string_lossy()));
-            places.push(Some(to));
+            let mut to = free_name(&trash, &file_name(&i.path));
+            while !taken.insert(to.clone()) {
+                to = to.with_file_name(format!("{} again", file_name(&to)));
+            }
+            // Yours from now on, so that emptying the Trash does not ask for the password once more.
+            let q = quote(&to.to_string_lossy());
+            script += &format!("/bin/mv -n -- {p} {q} && /usr/sbin/chown -R {} {q}\n", self.ctx.uid);
+            let owner = i.path.symlink_metadata().map(|m| format!("{}:{}", m.uid(), m.gid())).unwrap_or_default();
+            places.push(Some((to, owner)));
         }
-        self.admin(&script)?;
-        Ok(places)
+        let r = self.admin(&(script + "true"));
+        // What the disk says counts, not what the script says: one line can fail while the others worked.
+        let sorry = r.err().unwrap_or("macOS did not allow it".into());
+        items.iter().zip(places).map(|((_, i), to)| if i.path.symlink_metadata().is_ok() { Err(sorry.clone()) } else { Ok(to) }).collect()
     }
 
     /// Runs a script as administrator. macOS shows its own password window.
     pub fn admin(&self, script: &str) -> Result<String, String> {
         if self.ctx.fake {
             // Tests have no administrator. chown and launchctl make no sense there.
-            let s: String = script.lines().filter(|l| !l.starts_with("/usr/sbin/chown") && !l.starts_with("/bin/launchctl")).collect::<Vec<_>>().join("\n");
+            let s: String = script.lines().filter(|l| !l.starts_with("/bin/launchctl")).map(|l| l.split(" && /usr/sbin/chown").next().unwrap()).collect::<Vec<_>>().join("\n");
             let o = run("/bin/sh", &["-c", &s], secs(20))?;
             return if o.ok() { Ok(o.out) } else { Err(o.reason()) };
         }
@@ -617,22 +632,53 @@ impl Engine {
     pub fn put_back(&self, batch: &str, index: Option<usize>) -> Result<Value, String> {
         let mut h = self.history();
         let r = h.iter_mut().find(|r| r["id"] == batch).ok_or("This entry is no longer in the history")?;
-        let (mut back, mut why) = (0, None);
+        let (mut back, mut why, mut script, mut asked) = (0, None, String::new(), Vec::new());
+        let path = |v: &Value| PathBuf::from(v.as_str().unwrap_or(""));
         for (n, i) in r["items"].as_array_mut().into_iter().flatten().enumerate() {
             if index.is_some_and(|x| x != n) || i["trash"].is_null() {
                 continue;
             }
-            let (from, at) = (PathBuf::from(i["from"].as_str().unwrap_or("")), PathBuf::from(i["trash"].as_str().unwrap_or("")));
-            match self.put_one(&from, &at) {
-                Ok(()) => {
-                    back += 1;
-                    for a in i["also"].as_array().cloned().into_iter().flatten() {
-                        let _ = self.put_one(Path::new(a[0].as_str().unwrap_or("")), Path::new(a[1].as_str().unwrap_or("")));
-                    }
-                    i["trash"] = Value::Null;
-                    i["restored"] = json!(true);
+            let (from, at) = (path(&i["from"]), path(&i["trash"]));
+            match self.can_put(&from, &at) {
+                Ok(true) => {
+                    let owner = i["owner"].as_str().filter(|o| !o.is_empty() && o.bytes().all(|b| b.is_ascii_digit() || b == b':')).unwrap_or("0:0");
+                    let (a, b) = (quote(&at.to_string_lossy()), quote(&from.to_string_lossy()));
+                    script += &format!("/bin/mv -n -- {a} {b} && /usr/sbin/chown -R {owner} {b}\n");
+                    asked.push(n);
+                    continue;
                 }
-                Err(e) => why = Some(e),
+                Ok(false) => match put_one(&from, &at) {
+                    Ok(()) => {
+                        for a in i["also"].as_array().cloned().into_iter().flatten() {
+                            let (from, at) = (path(&a[0]), path(&a[1]));
+                            if self.can_put(&from, &at) == Ok(false) {
+                                let _ = put_one(&from, &at);
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        why = Some(e);
+                        continue;
+                    }
+                },
+                Err(e) => {
+                    why = Some(e);
+                    continue;
+                }
+            }
+            (i["trash"], i["restored"]) = (Value::Null, json!(true));
+            back += 1;
+        }
+        if !script.is_empty() {
+            let sorry = self.admin(&(script + "true")).err().unwrap_or("macOS did not allow it".into());
+            for n in asked {
+                let i = &mut r["items"][n];
+                if path(&i["from"]).symlink_metadata().is_ok() && path(&i["trash"]).symlink_metadata().is_err() {
+                    (i["trash"], i["restored"]) = (Value::Null, json!(true));
+                    back += 1;
+                } else {
+                    why = Some(sorry.clone());
+                }
             }
         }
         self.save_history(&h);
@@ -642,21 +688,35 @@ impl Engine {
         }
     }
 
-    fn put_one(&self, from: &Path, at: &Path) -> Result<(), String> {
-        // The history is a plain file, so its entries are not trusted: only something that lies directly in a Trash
-        // folder goes back, and only to a place Brightwork could have taken it from.
+    /// May this go back, and does it need an administrator?
+    ///
+    /// The history is a plain file that any program could edit, so its entries are not trusted: only something that
+    /// lies directly in a Trash folder goes back, and only to a place Brightwork could have taken it from.
+    fn can_put(&self, from: &Path, at: &Path) -> Result<bool, String> {
         let in_trash = at.parent().is_some_and(|d| d == self.ctx.home(".Trash") || (d.parent().map(file_name).as_deref() == Some(".Trashes") && d.starts_with(self.ctx.sys("/Volumes"))));
         if !in_trash || at.symlink_metadata().is_err() {
             return Err("It is no longer in the Trash".into());
         }
-        let ok = (from.starts_with(&self.ctx.home) || from.starts_with(self.ctx.sys("/Applications"))) && !from.components().any(|c| c.as_os_str() == "..");
-        if !ok {
-            return Err("Move it back in Finder. Its old place needs an administrator".into());
-        }
         if from.symlink_metadata().is_ok() {
             return Err("Something else is in its old place now".into());
         }
-        fs::create_dir_all(from.parent().unwrap()).map_err(|e| e.to_string())?;
-        fs::rename(at, from).map_err(|e| if e.raw_os_error() == Some(libc::EXDEV) { "It is on another disk. Move it back in Finder".into() } else { e.to_string() })
+        let plain = !from.components().any(|c| c.as_os_str() == "..");
+        if plain && (from.starts_with(&self.ctx.home) || from.starts_with(self.ctx.sys("/Applications"))) {
+            return Ok(false);
+        }
+        let dir = from.parent().map(file_name).unwrap_or_default();
+        // While it was in the Trash any program could have changed it, and these two run with full rights.
+        if dir == "LaunchDaemons" || dir == "PrivilegedHelperTools" {
+            return Err(format!("{} runs as administrator, so only its installer can bring it back", file_name(from)));
+        }
+        if plain && self.guard().admin_place(from) {
+            return Ok(true);
+        }
+        Err("Move it back in Finder. It does not belong to a place Brightwork knows".into())
     }
+}
+
+fn put_one(from: &Path, at: &Path) -> Result<(), String> {
+    fs::create_dir_all(from.parent().unwrap_or(from)).map_err(|e| e.to_string())?;
+    fs::rename(at, from).map_err(|e| if e.raw_os_error() == Some(libc::EXDEV) { "It is on another disk. Move it back in Finder".into() } else { e.to_string() })
 }

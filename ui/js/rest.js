@@ -1,6 +1,6 @@
 // History and settings.
 
-import { S, h, btn, size, count, call, job, top, render, empty, date, app, say, chips, state, refresh, after, iconBtn } from './lib.js';
+import { S, h, btn, size, count, call, job, top, render, empty, time, app, say, chips, state, refresh, after, iconBtn } from './lib.js';
 import { line, emblem } from './art.js';
 import { trend } from './charts.js';
 
@@ -19,7 +19,7 @@ export function history() {
     h('div', { class: 'body stack' },
       h('section', null, h('h2', { css: { 'margin-bottom': '8px' } }, 'Free space'), days.length >= 3 ? trend(days) : h('p', null, 'Brightwork notes your free space once a day. A curve appears here after three days.')),
       d.items.length > 0 && h('h2', null, 'What you removed'),
-      d.items.map((r) => { const open = S.open.has(r.id); return h('div', { class: 'list' }, h('div', { class: 'row' }, h('button', { type: 'button', class: 'fold', 'aria-expanded': String(open), onclick: () => { if (open) S.open.delete(r.id); else S.open.add(r.id); render(); } }, line('chevron', 13), h('div', { class: 'grow' }, h('div', { class: 'cut' }, r.title || 'Cleanup'), h('div', { class: 'sub' }, `${date(r.time)}, ${count(r.count, 'item')}`))), h('span', { class: 'num' }, size(r.freed + r.trashed)), r.can > 0 && btn('Put back', () => back(r, null), 'small', { 'aria-label': `Put back everything from ${r.title}` })),
+      d.items.map((r) => { const open = S.open.has(r.id); return h('div', { class: 'list' }, h('div', { class: 'row' }, h('button', { type: 'button', class: 'fold', 'aria-expanded': String(open), onclick: () => { if (open) S.open.delete(r.id); else S.open.add(r.id); render(); } }, line('chevron', 13), h('div', { class: 'grow' }, h('div', { class: 'cut' }, r.title || 'Cleanup'), h('div', { class: 'sub' }, `${time(r.time)}, ${count(r.count, 'item')}`))), h('span', { class: 'num' }, size(r.freed + r.trashed)), r.can > 0 && btn('Put back', () => back(r, null), 'small', { 'aria-label': `Put back everything from ${r.title}` })),
         open && h('div', { class: 'more' }, r.items.slice(0, 300).map((i, n) => h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'cut' }, i.name), h('div', { class: 'sub cut' }, i.path)), h('span', { class: 'aside' }, i.restored ? 'Put back' : i.trash && !i.back ? 'No longer in the Trash' : HOW[i.method]), h('span', { class: 'num' }, i.size ? size(i.size) : ''), i.back && btn('Put back', () => back(r, n), 'small', { 'aria-label': `Put back ${i.name}` }))))); })),
   ];
 }
@@ -50,6 +50,7 @@ export function settings() {
 
 export function welcome() {
   const go = async () => { await set({ welcomed: true }); };
+  if (S.info.place === false) return h('div', { class: 'intro' }, emblem('apps', 200), h('div', null, h('h1', null, 'One step first'), h('p', null, 'Drag Brightwork onto the Applications folder, eject the disk image and open the copy there. macOS forgets the permissions of an app that runs from a disk image.'), btn('Quit', () => app('exit'), 'go big'), btn('Continue anyway', () => { S.info.place = true; render(); })));
   return h('div', { class: 'intro' }, emblem('checkup', 200), h('div', null, h('h1', null, 'Welcome aboard'),
     h('p', null, S.access ? 'Brightwork can see everything it needs. Nothing is ever removed before you have seen it and said yes.' : 'macOS hides some folders from every app, such as the Trash, Safari and Mail. Allow Brightwork to see them, so it can tell you what is there. Nothing is ever removed before you have seen it and said yes.'),
     S.access ? btn('Start', go, 'go big') : [btn('Allow access', () => app('settings', 'access'), 'go big'), btn('Later', go)],

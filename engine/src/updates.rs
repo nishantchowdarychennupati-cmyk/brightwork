@@ -2,7 +2,7 @@
 
 use crate::apps::App;
 use crate::files::parallel;
-use crate::util::{newer, now, run, secs};
+use crate::util::{lock, newer, now, run, secs};
 use crate::Engine;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -66,27 +66,38 @@ fn electron(y: &HashMap<String, String>) -> Option<String> {
     }
 }
 
+struct Cask {
+    version: String,
+    /// Its website.
+    home: String,
+    /// Everything it installs and leaves behind, as text. Bundle identifiers appear in it.
+    text: String,
+}
 /// App file name in lower case -> what Homebrew's catalogue says about it.
-fn catalogue(json_text: &str) -> HashMap<String, Vec<(String, String, String)>> {
+type Catalogue = HashMap<String, Vec<Cask>>;
+fn catalogue(json_text: &str) -> Catalogue {
     let v: Vec<Value> = serde_json::from_str(json_text).unwrap_or_default();
-    let mut m: HashMap<String, Vec<(String, String, String)>> = HashMap::new();
+    let mut m = Catalogue::new();
     for c in v {
         let (Some(token), Some(version)) = (c["token"].as_str(), c["version"].as_str()) else { continue };
         if version == "latest" || c["deprecated"] == true || c["disabled"] == true || token.contains('@') {
             continue;
         }
-        // Bundle identifiers appear in the lists of files to remove.
         let hay = c["artifacts"].to_string();
         for a in c["artifacts"].as_array().into_iter().flatten().filter_map(|a| a["app"].as_array()).flatten().filter_map(|a| a.as_str()) {
-            m.entry(a.rsplit('/').next().unwrap_or(a).to_lowercase()).or_default().push((token.into(), version.split(',').next().unwrap_or(version).into(), hay.clone()));
+            m.entry(a.rsplit('/').next().unwrap_or(a).to_lowercase()).or_default().push(Cask {
+                version: version.split(',').next().unwrap_or(version).into(),
+                home: c["homepage"].as_str().filter(|h| h.starts_with("https://")).unwrap_or("").into(),
+                text: hay.clone(),
+            });
         }
     }
     m
 }
-fn in_catalogue<'a>(m: &'a HashMap<String, Vec<(String, String, String)>>, a: &App) -> Option<&'a (String, String, String)> {
+fn in_catalogue<'a>(m: &'a Catalogue, a: &App) -> Option<&'a Cask> {
     let v = m.get(&format!("{}.app", crate::util::stem(&a.path)).to_lowercase())?;
     // Two different apps can have one name. Then only the identifier decides.
-    if v.len() == 1 { v.first() } else { v.iter().find(|c| !a.bundle.is_empty() && c.2.contains(&a.bundle)) }
+    if v.len() == 1 { v.first() } else { v.iter().find(|c| !a.bundle.is_empty() && c.text.contains(&a.bundle)) }
 }
 
 impl Engine {
@@ -119,8 +130,15 @@ impl Engine {
             let a = &apps[i];
             tell(json!({ "label": a.name, "done": i, "total": apps.len() }));
             let base = |kind: &str, to: &str, notes: &str| json!({ "name": a.name, "bundle": a.bundle, "file": a.path, "from": a.version, "to": to, "kind": kind, "notes": notes });
+            let site = || in_catalogue(&list, a).map(|c| {
+                newer(&c.version, &a.version).then(|| {
+                    let mut u = base("site", &c.version, "");
+                    u["home"] = json!(c.home);
+                    u
+                })
+            });
             if self.ctx.fake {
-                return in_catalogue(&list, a).map(|c| newer(&c.1, &a.version).then(|| base("site", &c.1, "")));
+                return site();
             }
             if a.store {
                 for r in [region.as_str(), "us"] {
@@ -139,8 +157,8 @@ impl Engine {
             }
             let cask = casks.get(&format!("{}.app", crate::util::stem(&a.path)).to_lowercase());
             if let (Some(token), Some(c)) = (cask, in_catalogue(&list, a)) {
-                return Some(newer(&c.1, &a.version).then(|| {
-                    let mut u = base("brew", &c.1, "");
+                return Some(newer(&c.version, &a.version).then(|| {
+                    let mut u = base("brew", &c.version, "");
                     u["key"] = json!(token);
                     u
                 }));
@@ -157,13 +175,7 @@ impl Engine {
                 }
             }
             // Many apps have no address that others can ask, but Homebrew's volunteers follow them anyway.
-            in_catalogue(&list, a).map(|c| {
-                newer(&c.1, &a.version).then(|| {
-                    let mut u = base("site", &c.1, "");
-                    u["key"] = json!(c.0);
-                    u
-                })
-            })
+            site()
         });
         let unknown: Vec<&str> = apps.iter().zip(&answers).filter(|(_, r)| r.is_none()).map(|(a, _)| a.name.as_str()).collect();
         let mut items: Vec<Value> = answers.iter().flatten().flatten().cloned().collect();
@@ -176,14 +188,14 @@ impl Engine {
                 items.push(json!({ "name": f["name"], "from": f["installed_versions"].as_array().and_then(|a| a.last().cloned()), "to": f["current_version"], "kind": "tool", "key": f["name"], "notes": "" }));
             }
         }
-        *self.offered.lock().unwrap() = items.iter().filter(|i| i["kind"] == "brew" || i["kind"] == "tool").filter_map(|i| i["key"].as_str().map(String::from)).collect();
+        *lock(&self.offered) = items.iter().filter(|i| i["kind"] == "brew" || i["kind"] == "tool").filter_map(|i| i["key"].as_str().map(String::from)).collect();
         items.sort_by_key(|i| (i["kind"] == "tool", i["name"].as_str().unwrap_or("").to_lowercase()));
         Ok(json!({ "items": items, "checked": apps.len() - unknown.len(), "unknown": unknown, "time": now() }))
     }
 
     /// Lets Homebrew install the new version. Only names the last check offered are accepted.
     pub fn brew_upgrade(&self, key: &str, tool: bool) -> Result<(), String> {
-        if !self.offered.lock().unwrap().iter().any(|k| k == key) {
+        if !lock(&self.offered).iter().any(|k| k == key) {
             return Err("Check for updates again first".into());
         }
         let b = self.brew().ok_or("Homebrew is not here")?;
@@ -224,7 +236,7 @@ mod tests {
     fn same_name_needs_the_identifier() {
         let m = catalogue(r#"[{"token":"a","version":"2.0,99","artifacts":[{"app":["Chat.app"]}]},{"token":"b","version":"3.0","artifacts":[{"app":["Chat.app"]},{"zap":[{"trash":"~/Library/Caches/com.b.chat"}]}]},{"token":"c","version":"latest","artifacts":[{"app":["C.app"]}]}]"#);
         let app = |b: &str| App { path: "/Applications/Chat.app".into(), bundle: b.into(), ..Default::default() };
-        assert_eq!(in_catalogue(&m, &app("com.b.chat")).unwrap().1, "3.0");
+        assert_eq!(in_catalogue(&m, &app("com.b.chat")).unwrap().version, "3.0");
         assert!(in_catalogue(&m, &app("com.z.chat")).is_none());
         assert!(!m.contains_key("c.app"));
     }
