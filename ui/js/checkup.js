@@ -1,0 +1,76 @@
+// The first page: the disk as a porthole, one scan, and what came out of it.
+
+import { porthole, setLevel } from './art.js';
+import { S, h, btn, size, count, sum, call, job, busy, progress, take, prune, top, foot, clearFoot, render, state, app, tick } from './lib.js';
+
+let glass;
+const KEY = 'checkup/';
+export const ready = () => (S.data.junk ? S.data.junk.groups.flatMap((g) => g.rows).flatMap((r) => r.items).filter((i) => S.picked.has(i.id)) : []);
+
+export function setJunk(v) {
+  S.data.junk = v;
+  v.groups.forEach((g) => g.rows.forEach((r) => r.items.forEach((i) => { if (r.tick) S.picked.add(i.id); })));
+}
+
+async function all() {
+  const steps = [
+    ['Looking for things that can go', async () => setJunk(await call('junk'))],
+    ['Checking what starts by itself', async () => { S.data.startup = await call('startup'); }],
+    ['Checking your security settings', async () => { S.data.security = await call('security'); }],
+    ['Looking for malware', async () => { S.data.malware = await call('malware', false); }],
+    ['Looking for copies', async () => { S.data.duplicates = await call('duplicates', 1e6); }],
+    ['Looking for updates', async () => { S.data.updates = await call('updates'); }],
+  ];
+  S.problems = [];
+  for (const [label, fn] of steps) {
+    S.job.label = label;
+    S.job.p = {};
+    const t = document.querySelector('.checkup h1');
+    if (t) t.textContent = label;
+    try { await fn(); } catch (e) { if (e.message === 'Stopped') break; S.problems.push(`${label}: ${e.message}`); }
+  }
+  S.checked = true;
+}
+
+const outlook = () => {
+  const n = S.trend && S.trend.full_in;
+  return n ? `At the pace of the last weeks the disk is full in about ${n < 14 ? count(n, 'day') : count(Math.round(n / 7), 'week')}.` : '';
+};
+
+export function checkup() {
+  clearFoot();
+  const L = S.live, used = L ? 1 - L.disk.free / L.disk.total : 0, can = sum(ready());
+  if (!glass) glass = porthole();
+  glass.classList.toggle('live', !!busy(KEY));
+  if (L) requestAnimationFrame(() => setLevel(glass, used, can / L.disk.total, `${size(L.disk.free)} of ${size(L.disk.total)} free${can ? `, ${size(can)} can go` : ''}`));
+  const legend = L && h('div', { class: 'legend' }, h('span', null, h('i', { css: { background: '#2f8c88' } }), `${size(L.disk.total - L.disk.free)} used`), can > 0 && h('span', null, h('i', { css: { background: 'var(--foam)' } }), `${size(can)} can go`), h('span', null, h('i', { css: { background: '#06191d' } }), `${size(L.disk.free)} free`));
+  const locked = !S.access && h('div', { class: 'note', css: { 'margin-bottom': '20px' } }, h('p', { class: 'grow' }, 'macOS hides the Trash, Safari and Mail from Brightwork until you allow Full Disk Access.'), btn('Allow access', () => { S.page = 'settings'; render(); }, 'small'));
+
+  if (busy(KEY)) return h('div', { class: 'checkup' }, h('div', null, glass, legend), h('div', null, h('h1', null, S.job.label), h('p', { class: 'say' }, 'Nothing is removed while Brightwork looks.'), progress()));
+  if (!S.checked) {
+    return h('div', { class: 'checkup' }, h('div', null, glass, legend), h('div', null, locked,
+      L && h('div', { class: 'figure' }, size(L.disk.free)), h('h1', null, 'free on this Mac'), h('p', { class: 'say' }, `${outlook()} One checkup looks for files that can go, malware, copies, updates and risky settings. You decide what happens next.`.trim()),
+      btn('Start checkup', () => job('Starting', all, KEY), 'go big')));
+  }
+
+  const D = S.data, rows = [];
+  const add = (id, title, text, page, tab, st) => rows.push({ id, title, text, page, tab, st });
+  if (D.junk) {
+    const r = D.junk.groups.flatMap((g) => g.rows).filter((x) => x.items.some((i) => S.picked.has(i.id)));
+    add('junk', can ? `${size(can)} can go` : 'Nothing that can go is chosen', can ? `${r.slice(0, 3).map((x) => x.name).join(', ')}${r.length > 3 ? ` and ${r.length - 3} more` : ''}. Apps make these files again.` : 'Look through Cleanup to choose more.', 'cleanup', '', can ? 'warn' : 'ok');
+  }
+  if (D.malware) add('malware', D.malware.items.length ? `${count(D.malware.items.length, 'harmful file')} found` : 'No known malware', `${count(D.malware.checked, 'file')} compared with ${count(D.malware.rules, 'rule')} from Apple.`, 'protection', 'malware', D.malware.items.length ? 'bad' : 'ok');
+  if (D.startup) { const bad = D.startup.filter((i) => i.level !== 'ok'); add('startup', bad.length ? `${count(bad.length, 'startup item')} to look at` : 'Startup items look fine', bad.length ? `${bad[0].name}: ${bad[0].why}.` : `${count(D.startup.length, 'program')} start by themselves.`, 'protection', 'startup', bad.some((i) => i.level === 'bad') ? 'bad' : bad.length ? 'warn' : 'ok'); }
+  if (D.security) { const off = D.security.filter((i) => i.state === 'warn'); add('security', off.length ? `${count(off.length, 'security setting')} to look at` : 'Security settings are on', off.length ? off.map((i) => i.title).join(', ') : 'Encryption, firewall and app checks.', 'protection', 'security', off.length ? 'warn' : 'ok'); }
+  if (D.duplicates) { const x = sum(D.duplicates, 'extra'); add('copies', x ? `${size(x)} in extra copies` : 'No extra copies', x ? `${count(D.duplicates.length, 'file')} exist more than once. One of each always stays.` : 'Every file over 1 MB exists once.', 'files', 'duplicates', x > 1e9 ? 'warn' : 'ok'); }
+  if (D.updates) add('updates', D.updates.items.length ? `${count(D.updates.items.length, 'update')} available` : 'Apps are up to date', D.updates.items.length ? D.updates.items.slice(0, 4).map((i) => i.name).join(', ') : `${count(D.updates.checked, 'app')} checked.`, 'apps', 'updates', D.updates.items.length ? 'warn' : 'ok');
+  const rank = { bad: 0, warn: 1, ok: 2 };
+  rows.sort((a, b) => (a.id === 'junk' ? -1 : b.id === 'junk' ? 1 : rank[a.st] - rank[b.st]));
+
+  return h('div', { class: 'checkup done' }, h('div', null, glass, legend), h('div', { class: 'stack' }, locked,
+    h('div', null, h('h1', null, can ? `${size(can)} can go` : `${size(L ? L.disk.free : 0)} free`), h('p', { class: 'say', css: { 'margin-bottom': '16px' } }, outlook() || 'You see every file before anything is removed.'),
+      can > 0 && btn(`Clean ${size(can)}`, async () => { const r = await take(ready().map((i) => i.id), { verb: 'Clean', title: 'Checkup' }); if (r) { S.data.junk = { ...S.data.junk, groups: prune(S.data.junk.groups, r.done) }; render(); } }, 'go big'), ' ',
+      btn('Check again', () => job('Starting', all, KEY), can > 0 ? '' : 'go big')),
+    h('div', { class: 'list' }, rows.map((r) => h('div', { class: 'row' }, state(r.st, ''), h('div', { class: 'grow' }, h('h3', null, r.title), h('div', { class: 'sub cut' }, r.text)), btn('Review', () => { S.page = r.page; if (r.tab) S.tab[r.page] = r.tab; render(); }, 'small', { 'aria-label': `Review: ${r.title}` })))),
+    S.problems && S.problems.length > 0 && h('p', null, `Not everything could be checked. ${S.problems[0]}`)));
+}

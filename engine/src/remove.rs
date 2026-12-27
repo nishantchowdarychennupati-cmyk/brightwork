@@ -118,6 +118,8 @@ struct Failure {
     name: String,
     path: String,
     reason: String,
+    /// The app that is in the way, so the screen can offer to quit it.
+    quit: Option<String>,
 }
 
 fn check_item(g: &Guard, i: &Item) -> Result<(), String> {
@@ -164,7 +166,8 @@ impl Engine {
             let Some(i) = reg.items.get(&id) else { continue };
             let r = check_item(&g, i).and_then(|_| in_use(&busy, i));
             if let Err(reason) = r {
-                kept.push(Failure { id, name: i.name.clone(), path: self.ctx.short(&i.path), reason });
+                let quit = (reason.starts_with(OPEN) && !i.owner.is_empty() && !i.owner.starts_with('~')).then(|| i.owner.clone());
+                kept.push(Failure { id, name: i.name.clone(), path: self.ctx.short(&i.path), reason, quit });
                 continue;
             }
             ok.push(id);
@@ -280,7 +283,7 @@ impl Engine {
                     }
                 }
                 Err(e) if e.is_empty() => {}
-                Err(reason) => failed.push(Failure { id, name: i.name.clone(), path: self.ctx.short(&i.path), reason }),
+                Err(reason) => failed.push(Failure { id, name: i.name.clone(), path: self.ctx.short(&i.path), reason, quit: None }),
             }
         }
         if !admin.is_empty() && !self.pace.stopped() {
@@ -293,7 +296,7 @@ impl Engine {
                         if to.is_some() { trashed += i.free } else { other += i.free }
                     }
                 }
-                Err(e) => failed.extend(admin.iter().map(|(id, i)| Failure { id: *id, name: i.name.clone(), path: self.ctx.short(&i.path), reason: e.clone() })),
+                Err(e) => failed.extend(admin.iter().map(|(id, i)| Failure { id: *id, name: i.name.clone(), path: self.ctx.short(&i.path), reason: e.clone(), quit: None })),
             }
         }
         self.reg.lock().unwrap().drop_ids(&done);
@@ -390,6 +393,7 @@ impl Engine {
     }
 }
 
+const OPEN: &str = "Its app is open";
 fn in_use(b: &Busy, i: &Item) -> Result<(), String> {
     // "~name" is a folder whose app is only known by that name.
     let open = match i.owner.strip_prefix('~') {
@@ -397,7 +401,7 @@ fn in_use(b: &Busy, i: &Item) -> Result<(), String> {
         None => !i.owner.is_empty() && b.app(&i.owner),
     };
     if open {
-        return Err("Its app is open. Quit it first".into());
+        return Err(format!("{OPEN}. Quit it first"));
     }
     if i.method == Method::Clear && !i.path.components().any(|c| c.as_os_str() == ".Trash" || c.as_os_str() == ".Trashes") && b.inside(&i.path) && !i.contents {
         return Err("A program is using it right now".into());

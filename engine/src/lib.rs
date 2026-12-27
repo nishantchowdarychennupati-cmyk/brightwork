@@ -150,6 +150,26 @@ impl Engine {
         })
     }
 
+    /// `call`, and what has to happen later: a clean that can be undone becomes final when its time is over.
+    pub fn handle(self: &std::sync::Arc<Self>, name: &str, a: &[Value], tell: std::sync::Arc<dyn Fn(Value) + Send + Sync>) -> Result<Value, String> {
+        let mut r = self.call(name, a, &*tell)?;
+        if name == "execute" {
+            if let Some(batch) = r["undo"].as_str().map(String::from) {
+                let wait = self.settings().undo_seconds;
+                r["seconds"] = json!(wait);
+                let me = self.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(util::secs(wait));
+                    if me.ctx.data().join("Undo").join(&batch).exists() {
+                        let r = me.purge(&batch);
+                        tell(json!({ "event": "final", "undo": batch, "free": me.free_space(), "problem": r.err() }));
+                    }
+                });
+            }
+        }
+        Ok(r)
+    }
+
     /// Keeps the space map right after something was removed.
     fn after(&self, receipt: &Value) {
         if let Some(t) = self.tree.lock().unwrap().as_mut() {
