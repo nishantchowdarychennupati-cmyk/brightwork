@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds dist/Brightwork.dmg for Macs with Apple silicon on Linux, without a Mac and without Apple's SDK.
-#   apt install clang llvm genisoimage && rustup target add aarch64-apple-darwin && scripts/build-on-linux.sh
+#   apt install clang llvm genisoimage zip && rustup target add aarch64-apple-darwin && scripts/build-on-linux.sh
 #
 # The linker only has to know which system library a function lives in. scripts/mac-symbols.txt says so for every
 # function this app uses. A Mac remains the better place to build (scripts/bundle.sh), because it can also try the
@@ -51,5 +51,8 @@ cp scripts/dmg-readme.txt "$work/disk/If macOS will not open it.txt"
 chmod -R u=rwX,go=rX "$work/disk"
 rm -f dist/Brightwork.dmg
 genisoimage -quiet -D -V Brightwork -no-pad -R -o dist/Brightwork.dmg "$work/disk"
-ls -l dist/Brightwork.dmg "$app/Contents/MacOS/Brightwork"
-sha256sum dist/Brightwork.dmg
+# The same app once more, for a Mac that does not open the image.
+rm -f dist/Brightwork.zip
+(cd "$work/disk" && zip -q -r -X "$repo/dist/Brightwork.zip" Brightwork.app)
+ls -l dist "$app/Contents/MacOS/Brightwork"
+(cd dist && sha256sum Brightwork.dmg Brightwork.zip)
