@@ -349,7 +349,14 @@ impl Guard {
         match p.strip_prefix(&apps).map(parts) {
             Ok(r) if !r.is_empty() && !r[0].eq_ignore_ascii_case("Utilities") || p.extension() == Some(OsStr::new("app")) && p.starts_with(&apps) => {
                 let inside_app = p.parent().is_some_and(|d| d.components().any(|c| Path::new(c.as_os_str()).extension() == Some(OsStr::new("app"))));
-                if inside_app { Err("It is part of an app. Remove the whole app instead".into()) } else { Ok(()) }
+                if inside_app {
+                    return Err("It is part of an app. Remove the whole app instead".into());
+                }
+                // Safari sits here too, next to the apps you installed.
+                match crate::apps::read_app(p).and_then(|a| crate::apps::stays(&a.bundle)) {
+                    Some(why) => Err(why.into()),
+                    None => Ok(()),
+                }
             }
             _ => {
                 // The record Homebrew keeps of an app it installed, which goes with the app.

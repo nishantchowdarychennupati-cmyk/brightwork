@@ -266,6 +266,17 @@ fn a_second_copy_in_the_trash_does_not_cost_the_installed_app_its_files() {
 }
 
 #[test]
+fn the_self_test_passes_leaves_nothing_behind_and_guards_every_removal() {
+    let (m, e) = start("selftest");
+    let v = ok(&e, "selftest", json!([]));
+    assert_eq!(v["ok"], true, "{v}");
+    assert_eq!(arr(&v["checks"]).len(), 8);
+    assert_eq!(ok(&e, "history", json!([]))["items"], json!([]));
+    assert!(!m.lib("Caches/test.brightwork.selfcheck").exists() && !m.lib("Application Support/Brightwork/Selftest").exists());
+    assert!(!fs::read_dir(m.home(".Trash")).unwrap().flatten().any(|f| f.file_name().to_string_lossy().contains("Brightwork")));
+}
+
+#[test]
 fn a_changed_history_cannot_place_files_anywhere() {
     let (m, e) = start("forged");
     m.put("Users/me/.Trash/evil.plist", b"x");

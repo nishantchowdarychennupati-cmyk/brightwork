@@ -1,4 +1,4 @@
-import { S, h, onPaint, render, call, app, size, progress, level, onEvent, heard, clearFoot } from './lib.js';
+import { S, h, onPaint, render, call, app, size, btn, progress, level, onEvent, heard, clearFoot } from './lib.js';
 import { emblem } from './art.js';
 import { checkup } from './checkup.js';
 import { found, room } from './cleanup.js';
@@ -54,14 +54,15 @@ onPaint(() => {
   const inMain = main.contains(document.activeElement);
   document.body.dataset.page = S.page;
   drawSide();
-  const tabs = PAGES[S.page][1], now = tabs.find((t) => t[0] === S.tab[S.page]) || tabs[0], at = `${S.page}/${now[0]}/${!!S.review}`;
+  const tabs = PAGES[S.page][1], now = tabs.find((t) => t[0] === S.tab[S.page]) || tabs[0], reviewing = S.page === 'apps' && now[0] === 'uninstall' && !!S.review, at = `${S.page}/${now[0]}/${reviewing}`;
   const y = at === shown ? main.scrollTop : 0;
   shown = at;
   clearFoot();
   const first = S.settings.welcomed === false && S.page === 'checkup';
   const view = first ? welcome() : now[2]();
   main.replaceChildren(h('div', { class: 'drag', 'data-tauri-drag-region': true }),
-    ...(tabs.length > 1 && !S.review ? [h('div', { class: 'tabs', role: 'tablist' }, tabs.map(([id, t]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(id === now[0]), onclick: () => go(S.page, id) }, t)))] : []),
+    ...(tabs.length > 1 && !reviewing ? [h('div', { class: 'tabs', role: 'tablist' }, tabs.map(([id, t]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(id === now[0]), onclick: () => go(S.page, id) }, t)))] : []),
+    ...(S.test && !S.test.ok ? [h('div', { class: 'note bad' }, h('p', { class: 'grow' }, `Nothing can be removed right now. Brightwork tests itself at every start, and this check failed: ${S.test.checks.find((c) => !c.ok).name}.`), btn('Show', () => { S.open.add('selftest'); go('settings'); }, 'small'))] : []),
     ...[view].flat(9).filter(Boolean));
   main.scrollTop = y;
   // The page was drawn anew; put the keyboard back where it was.
@@ -103,6 +104,7 @@ document.addEventListener('visibilitychange', async () => { if (!document.hidden
 (async () => {
   [S.settings, S.access, S.live, S.info, S.trend] = await Promise.all([call('settings'), call('access'), call('live'), app('info').then((i) => i || {}), call('trend')]);
   render();
+  call('selftest').then((v) => { S.test = v; if (!v.ok || S.page === 'settings') render(); }).catch(() => {});
   setInterval(tick, 3000);
   pending();
 })();

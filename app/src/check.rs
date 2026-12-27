@@ -10,6 +10,10 @@ pub fn run() -> i32 {
     println!("Brightwork {} on {}", env!("CARGO_PKG_VERSION"), e.ctx.home.display());
     println!("Full Disk Access: {}", e.access());
     let mut failed = 0;
+    for c in e.selftest()["checks"].as_array().into_iter().flatten() {
+        println!("{} {}: {}", if c["ok"] == true { "ok  " } else { "FAIL" }, c["name"].as_str().unwrap_or(""), c["say"].as_str().unwrap_or(""));
+        failed += (c["ok"] != true) as i32;
+    }
     let mut ask = |name: &str, args: Vec<Value>| -> Value {
         let t = Instant::now();
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| e.call(name, &args, &|_| {}))).unwrap_or_else(|_| {

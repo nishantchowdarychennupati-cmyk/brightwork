@@ -28,12 +28,24 @@ const set = async (v) => { try { S.settings = await call('setSettings', v); app(
 const line2 = (title, text, ...control) => h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', null, title), text && h('div', { class: 'sub' }, text)), control);
 const flip = (on, name, f) => h('input', { type: 'checkbox', class: 'switch', checked: on, 'aria-label': name, onchange: (e) => f(e.target.checked) });
 
+/** What the self-test found, as text to send to somebody. It names no files of yours. */
+const report = (t) => [`Brightwork ${t.version} on ${t.mac}`, ...t.checks.map((c) => `${c.ok ? 'ok  ' : 'FAIL'} ${c.name}: ${c.say}`), `Full Disk Access: ${S.access ? 'on' : 'off'}`].join('\n');
+function tested() {
+  const t = S.test, open = S.open.has('selftest');
+  if (!t) return h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', null, 'Self-test'), h('div', { class: 'sub' }, 'Running…')));
+  const good = t.checks.filter((c) => c.ok).length;
+  return h('div', { class: 'group' }, h('div', { class: 'row' }, state(t.ok ? 'ok' : 'bad', ''),
+    h('button', { type: 'button', class: 'fold', 'aria-expanded': String(open), onclick: () => { if (open) S.open.delete('selftest'); else S.open.add('selftest'); render(); } }, h('div', { class: 'grow' }, h('div', null, `Self-test: ${good} of ${t.checks.length} checks passed`), h('div', { class: 'sub' }, t.ok ? 'At every start Brightwork tries out on its own files that it works correctly on this Mac.' : 'Nothing can be removed until every check passes. The report helps to find out why.')), line('chevron', 13)),
+    btn('Copy report', async () => { await app('copy', report(t)); say('The report is copied. It contains no names of your files.'); }, 'small')),
+  open && h('div', { class: 'more' }, t.checks.map((c) => h('div', { class: 'row' }, state(c.ok ? 'ok' : 'bad', ''), h('div', { class: 'grow' }, c.name), h('span', { class: 'aside', css: { 'white-space': 'normal' } }, c.say)))));
+}
+
 export function settings() {
   const s = S.settings;
   return [
     top('Settings'),
     h('div', { class: 'body stack', css: { 'max-width': '760px' } },
-      h('div', { class: 'list' }, h('div', { class: 'row' }, state(S.access ? 'ok' : 'warn', ''), h('div', { class: 'grow' }, h('div', null, 'Full Disk Access'), h('div', { class: 'sub' }, S.access ? 'Brightwork can see the Trash, Safari and Mail.' : 'Turn on Brightwork in the list that opens, then come back and restart Brightwork.')), S.access ? null : [btn('Open the list', () => app('settings', 'access'), 'go'), btn('Restart Brightwork', () => app('restart'))])),
+      h('div', { class: 'list' }, h('div', { class: 'row' }, state(S.access ? 'ok' : 'warn', ''), h('div', { class: 'grow' }, h('div', null, 'Full Disk Access'), h('div', { class: 'sub' }, S.access ? 'Brightwork can see the Trash, Safari and Mail.' : 'Turn on Brightwork in the list that opens, then come back and restart Brightwork.')), S.access ? null : [btn('Open the list', () => app('settings', 'access'), 'go'), btn('Restart Brightwork', () => app('restart'))]), tested()),
       h('h2', null, 'Leave these alone'), h('p', null, 'Brightwork never offers or removes these folders and what is in them.'),
       h('div', { class: 'list' }, (s.exclusions || []).map((x) => h('div', { class: 'row' }, line('folder'), h('div', { class: 'grow cut' }, x), iconBtn('close', `Stop protecting ${x}`, () => set({ exclusions: s.exclusions.filter((y) => y !== x) })))), h('div', { class: 'row' }, h('div', { class: 'grow sub' }, (s.exclusions || []).length ? '' : 'No folders yet.'), btn('Add a folder', async () => { const p = await app('choose'); if (p) set({ exclusions: [...s.exclusions, p] }); }, 'small'))),
       h('h2', null, 'Cleaning'),

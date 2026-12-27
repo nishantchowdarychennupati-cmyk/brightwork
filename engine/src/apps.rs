@@ -41,6 +41,15 @@ const APPLE_OK: &[&str] = &[
     "com.apple.configurator", "com.apple.TestFlight", "com.apple.InstallAssistant", "com.apple.SFSymbols", "com.apple.RealityComposer", "com.apple.shazam", "com.apple.CreateML",
 ];
 
+/// Why an app is never offered, if it is not.
+pub fn stays(bundle: &str) -> Option<&'static str> {
+    let b = bundle.to_lowercase();
+    if b == "local.brightwork" {
+        return Some("This is Brightwork itself. Drag it to the Trash in Finder");
+    }
+    (b.starts_with("com.apple.") && !APPLE_OK.iter().any(|p| b.starts_with(&p.to_lowercase()))).then_some("It belongs to macOS")
+}
+
 /// Security and management tools leave drivers and guards that only their own uninstaller removes.
 const OWN_UNINSTALLER: &[(&str, &str)] = &[
     ("com.crowdstrike.", "CrowdStrike"), ("com.sentinelone.", "SentinelOne"), ("com.eset.", "ESET"), ("com.jamf", "Jamf"), ("com.paloaltonetworks.", "Palo Alto Networks"), ("com.cisco.anyconnect", "Cisco"),
@@ -125,8 +134,7 @@ impl Engine {
         lock(&self.reg).reset("apps");
         tell(json!({ "label": "Finding apps" }));
         let mut apps = self.find_apps();
-        apps.retain(|a| !a.bundle.starts_with("com.apple.") || APPLE_OK.iter().any(|p| a.bundle.to_lowercase().starts_with(&p.to_lowercase())));
-        apps.retain(|a| a.bundle != "local.brightwork");
+        apps.retain(|a| stays(&a.bundle).is_none());
         let paths: Vec<_> = apps.iter().map(|a| a.path.clone()).collect();
         tell(json!({ "label": format!("Measuring {} apps", apps.len()) }));
         let sizes = walk::measure(&paths, &self.pace);

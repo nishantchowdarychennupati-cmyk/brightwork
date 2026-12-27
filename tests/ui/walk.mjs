@@ -59,6 +59,8 @@ try {
 
   await nav('Applications'); await b('List apps').or(main.getByPlaceholder('Find an app')).first().click(); await main.getByText('Notes Pro').first().waitFor(); await shot('12-apps');
   await main.getByLabel('Choose Paint', { exact: true }).check(); await b('Continue').click(); await b('Uninstall').waitFor(); await shot('13-uninstall');
+  // An open review must not take the tabs away from other pages, and it is still there afterwards.
+  await nav('Protection'); await p.getByRole('tab', { name: 'Startup items' }).waitFor(); await nav('Applications'); await b('Uninstall').waitFor();
   await b('Uninstall').click(); await sheet('Uninstall').click(); await p.locator('#bar').getByText('moved to the Trash').waitFor(); assert(!has('Applications/Paint.app') && has('Applications/Paint Beta.app'));
   await tab('Updates'); await main.getByText('newest is 9.0').waitFor(); await shot('14-updates');
   await tab('Leftovers'); await b('Look for leftovers').click(); await main.getByText('org.longgone').first().waitFor(); await shot('15-leftovers');
@@ -73,7 +75,7 @@ try {
   await tab('Health'); await main.getByText('of the charge it could hold').waitFor(); await shot('21-health'); await tab('Fixes'); await main.getByText('Thumbnails are blank').waitFor(); await shot('22-fixes');
   await nav('History'); await main.getByText('What you removed').waitFor(); await main.locator('.chart').hover(); await shot('23-history');
   await main.getByRole('button', { name: /Put back everything from Uninstalled Paint/ }).click(); await p.locator('#bar').getByText('put back').waitFor(); assert(has('Applications/Paint.app'));
-  await nav('Settings'); await main.getByText('Full Disk Access').waitFor(); await b('5 min').click(); await shot('24-settings');
+  await nav('Settings'); await main.getByText('Self-test: 8 of 8 checks passed').click(); await main.getByText('Leaves important places alone').waitFor(); await b('Copy report').click(); await b('5 min').click(); await shot('24-settings');
   await p.setViewportSize({ width: 320, height: 480 }); await p.goto(`http://127.0.0.1:${port}/menu.html`); await p.getByText('Processor').waitFor(); await p.waitForTimeout(2500); await shot('25-menu');
   assert.deepEqual(errors, []);
   console.log('Every page works.');

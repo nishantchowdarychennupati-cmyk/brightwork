@@ -155,6 +155,10 @@ impl Engine {
 
     /// What would happen to these items. Nothing is touched.
     pub fn prepare(&self, ids: &[u64]) -> Result<Value, String> {
+        self.trusted()?;
+        self.plan(ids)
+    }
+    pub(crate) fn plan(&self, ids: &[u64]) -> Result<Value, String> {
         let g = self.guard();
         let busy = Busy::now(&self.ctx);
         let mut reg = lock(&self.reg);
@@ -186,6 +190,10 @@ impl Engine {
 
     /// Runs the plan that was shown, once.
     pub fn execute(&self, token: &str, count: u64, bytes: u64, title: &str, tell: crate::Tell) -> Result<Value, String> {
+        self.trusted()?;
+        self.carry_out(token, count, bytes, title, tell)
+    }
+    pub(crate) fn carry_out(&self, token: &str, count: u64, bytes: u64, title: &str, tell: crate::Tell) -> Result<Value, String> {
         let ids = {
             let mut reg = lock(&self.reg);
             match reg.plan.take() {
@@ -602,7 +610,7 @@ impl Engine {
         h.truncate(200);
         self.save_history(&h);
     }
-    fn forget(&self, batch: &str) {
+    pub(crate) fn forget(&self, batch: &str) {
         let mut h = self.history();
         h.retain(|r| r["id"] != batch);
         self.save_history(&h);

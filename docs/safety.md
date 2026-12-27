@@ -33,6 +33,13 @@ The interface can never name a file to delete. It works in three steps:
 
 A cache whose app is open stays. If macOS does not say whether an app is open, Brightwork treats it as open.
 
+## It tests itself first
+
+What macOS answers can change with a new version. So at every start Brightwork tries out on its own small files that it
+reads folders correctly, sees open apps and files in use, refuses important places, and can undo a clean and put
+something back from the Trash. If one of these checks fails, every scan still works and **nothing can be removed**.
+Settings shows the result. The code is in `engine/src/selftest.rs`.
+
 ## Tests
 
 - `cargo test -p brightwork-engine` builds a small fake Mac in a temporary folder and cleans it: caches, apps with

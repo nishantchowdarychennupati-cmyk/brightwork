@@ -8,7 +8,7 @@ version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 dir=$(mktemp -d)
 if [ "$branch" = downloads ]; then
   cp dist/Brightwork.dmg "$dir/"
-  printf '# Brightwork %s\n\n**[Download Brightwork.dmg](https://github.com/%s/raw/downloads/Brightwork.dmg)**\n\nSHA-256: `%s`\n\nBuilt on a Mac by GitHub from %s. The folder "report" shows how it was tested.\n' \
+  printf '# Brightwork %s\n\n**[Download Brightwork.dmg](https://github.com/%s/raw/downloads/Brightwork.dmg)**\n\nSHA-256: `%s`\n\nBuilt and tested on a Mac by GitHub, from version %s of the code. The folder "report" shows how.\n' \
     "$version" "$GITHUB_REPOSITORY" "$(shasum -a 256 dist/Brightwork.dmg | cut -d' ' -f1)" "$GITHUB_SHA" > "$dir/README.md"
 fi
 [ -d report ] && cp -R report "$dir/report"

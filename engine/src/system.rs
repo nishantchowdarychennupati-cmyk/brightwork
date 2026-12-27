@@ -16,6 +16,8 @@ pub struct Last {
     /// When macOS was last asked what it could free by itself, and what it said. The answer takes it a while.
     #[cfg(target_os = "macos")]
     more: Option<(std::time::Instant, u64)>,
+    #[cfg(target_os = "macos")]
+    charge: Option<(std::time::Instant, Value)>,
 }
 
 pub struct Task {
@@ -88,7 +90,10 @@ impl Engine {
         #[cfg(target_os = "macos")]
         {
             v["thermal"] = json!(crate::mac::thermal());
-            v["battery"] = charge();
+            if last.charge.as_ref().is_none_or(|c| c.0.elapsed().as_secs() > 20) {
+                last.charge = Some((std::time::Instant::now(), charge()));
+            }
+            v["battery"] = last.charge.as_ref().map(|c| c.1.clone()).unwrap_or_default();
             if let Some(b) = crate::mac::sysctl::<libc::timeval>("kern.boottime") {
                 v["uptime"] = json!(now() - b.tv_sec);
             }
@@ -195,7 +200,7 @@ impl Engine {
         let field = |k: &str| text.lines().find_map(|l| l.trim().strip_prefix(k).and_then(|r| r.strip_prefix(':'))).map(|s| s.trim().to_string());
         let battery = field("Cycle Count").map(|c| json!({ "cycles": c.parse::<u32>().ok(), "condition": field("Condition"), "capacity": field("Maximum Capacity").and_then(|c| c.trim_end_matches('%').parse::<u32>().ok()), "watts": field("Wattage (W)") }));
         #[cfg(target_os = "macos")]
-        let log = if self.ctx.fake { None } else { crate::mac::smart_log() };
+        let log = if self.ctx.fake { None } else { wear_log() };
         #[cfg(not(target_os = "macos"))]
         let log: Option<[u8; 512]> = None;
         let disk = json!({ "model": field("Model"), "verdict": field("S.M.A.R.T. status"), "wear": log.map(|l| smart(&l)) });
@@ -224,6 +229,19 @@ impl Engine {
         let v: Vec<(i64, u64)> = std::fs::read(self.ctx.data().join("space.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         json!({ "days": v.iter().rev().take(90).rev().collect::<Vec<_>>(), "full_in": forecast(&v) })
     }
+}
+
+/// The disk's own log. It comes through a rarely used part of macOS, so the app lets a second run of itself ask: if that
+/// one stumbles, only the numbers are missing.
+#[cfg(target_os = "macos")]
+fn wear_log() -> Option<[u8; 512]> {
+    let me = std::env::current_exe().ok()?;
+    if stem(&me) != "Brightwork" {
+        return crate::mac::smart_log();
+    }
+    let t = run(&me.to_string_lossy(), &["--wear"], secs(10)).ok()?.out;
+    let b: Vec<u8> = (0..t.trim().len() / 2).filter_map(|i| u8::from_str_radix(t.get(i * 2..i * 2 + 2)?, 16).ok()).collect();
+    b.try_into().ok()
 }
 
 /// In how many days the disk will be full if things go on like this. Only an answer when the last weeks point clearly

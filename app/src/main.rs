@@ -34,6 +34,8 @@ fn main() {
     match arg.as_str() {
         "--check" => std::process::exit(check::run()),
         "--purge" => return Engine::new(Ctx::from_env()).purge_old(),
+        #[cfg(target_os = "macos")]
+        "--wear" => return println!("{}", brightwork_engine::mac::smart_log().iter().flatten().map(|b| format!("{b:02x}")).collect::<String>()),
         "--version" => return println!("{}", env!("CARGO_PKG_VERSION")),
         _ => {}
     }
@@ -58,7 +60,10 @@ fn main() {
             tour::start(&h);
             // What the last run set aside and did not get to delete.
             let e = h.state::<Shell>().engine.clone();
-            std::thread::spawn(move || e.purge_old());
+            std::thread::spawn(move || {
+                e.purge_old();
+                e.selftest();
+            });
             Ok(())
         })
         .build(tauri::generate_context!())
@@ -288,6 +293,13 @@ async fn app(app: AppHandle, window: WebviewWindow, name: String, args: Vec<Valu
         "restart" => app.restart(),
         "changed" => watch::title(&app, &shell.engine),
         "login" => return open_at_login(&shell.engine, yes == Some(true)).map(|on| json!(on)),
+        "copy" => {
+            let mut p = std::process::Command::new("/usr/bin/pbcopy").stdin(std::process::Stdio::piped()).spawn().map_err(|e| e.to_string())?;
+            if let Some(mut i) = p.stdin.take() {
+                let _ = i.write_all(text.as_bytes());
+            }
+            let _ = p.wait();
+        }
         "reveal" if Path::new(text).is_absolute() => open(&["-R", text])?,
         "launch" if is_app(Path::new(text)) => open(&[text])?,
         // Web pages, the App Store and System Settings. Nothing that could start a program.

@@ -72,7 +72,8 @@ pub fn choose_folder() -> Option<PathBuf> {
 /// Free space the way Finder counts it.
 pub fn available(p: &Path) -> Option<u64> {
     autoreleasepool(|_| {
-        let key = unsafe { objc2_foundation::NSURLVolumeAvailableCapacityForImportantUsageKey };
+        // The key's name is also its value. Written out, an old or new macOS without it only gives no answer.
+        let key = &*NSString::from_str("NSURLVolumeAvailableCapacityForImportantUsageKey");
         let url = NSURL::fileURLWithPath(&NSString::from_str(&p.to_string_lossy()));
         let v = url.resourceValuesForKeys_error(&objc2_foundation::NSArray::from_slice(&[key])).ok()?;
         let n = v.objectForKey(key)?.downcast::<objc2_foundation::NSNumber>().ok()?;
@@ -232,6 +233,12 @@ pub fn sysctl_text(name: &str) -> String {
     if ok != 0 { String::new() } else { String::from_utf8_lossy(&b[..len]).trim_end_matches('\0').to_string() }
 }
 
+/// Every question about the computer as a whole goes through this port. Asked for once, because each time counts.
+fn host() -> u32 {
+    static HOST: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *HOST.get_or_init(|| unsafe { mach_host_self() })
+}
+
 extern "C" {
     fn mach_host_self() -> u32;
     static mach_task_self_: u32;
@@ -242,7 +249,7 @@ extern "C" {
 pub fn cpu_ticks() -> Option<(u64, u64)> {
     unsafe {
         let (mut n, mut info, mut count) = (0u32, std::ptr::null_mut::<i32>(), 0u32);
-        if libc::host_processor_info(mach_host_self(), libc::PROCESSOR_CPU_LOAD_INFO, &mut n, &mut info, &mut count) != 0 {
+        if libc::host_processor_info(host(), libc::PROCESSOR_CPU_LOAD_INFO, &mut n, &mut info, &mut count) != 0 {
             return None;
         }
         let v = std::slice::from_raw_parts(info.cast::<u32>(), count as usize);
@@ -263,7 +270,7 @@ pub fn memory() -> Option<(u64, u64, u64, u64)> {
     unsafe {
         let mut v: libc::vm_statistics64 = std::mem::zeroed();
         let mut n = libc::HOST_VM_INFO64_COUNT;
-        if libc::host_statistics64(mach_host_self(), libc::HOST_VM_INFO64, (&mut v as *mut libc::vm_statistics64).cast(), &mut n) != 0 {
+        if libc::host_statistics64(host(), libc::HOST_VM_INFO64, (&mut v as *mut libc::vm_statistics64).cast(), &mut n) != 0 {
             return None;
         }
         let page = libc::sysconf(libc::_SC_PAGESIZE) as u64;

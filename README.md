@@ -59,6 +59,12 @@ cargo run -p brightwork-engine --example serve -- 7070
 ```
 
 The second line shows the interface in a browser at <http://127.0.0.1:7070>, with the real engine and a fake Mac.
-`scripts/bundle.sh` builds the DMG on a Mac. Every push to `main` does the same on GitHub's Mac and replaces the
-download. That uses GitHub's free minutes for private repositories, and Macs cost ten times as much as Linux: a build
-takes about 100 of the 2,000 minutes you get each month.
+
+There are two ways to make the DMG:
+
+- `scripts/bundle.sh` on a Mac. "Build on a Mac" under Actions does it on GitHub's Mac, tests the app there and
+  replaces the download. It only starts by hand, because Macs cost ten times as much as Linux: one build takes about
+  100 of the 2,000 free minutes a private repository has each month.
+- `scripts/build-on-linux.sh` on Linux. The result is the same app, but Linux cannot try it out.
+
+The download says which of the two made it.

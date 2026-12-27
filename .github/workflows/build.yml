@@ -1,9 +1,7 @@
 # Tests and builds Brightwork on a real Mac and puts the DMG on the branch "downloads".
+# It starts only by hand (Actions, "Build on a Mac", "Run workflow"), because Macs use up GitHub's free minutes quickly.
 name: Build on a Mac
 on:
-  push:
-    branches: [main]
-    paths: ["engine/**", "app/**", "ui/**", "tests/**", "scripts/**", "docs/credits.md", "Cargo.*", ".github/workflows/build.yml"]
   workflow_dispatch:
 permissions:
   contents: write

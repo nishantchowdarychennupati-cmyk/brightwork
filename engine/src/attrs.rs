@@ -63,8 +63,8 @@ mod imp {
     const CMN_ERROR: u32 = 0x2000_0000;
     const CMN_RETURNED: u32 = 0x8000_0000;
     const FILE_LINKCOUNT: u32 = 0x1;
-    const FILE_TOTALSIZE: u32 = 0x2;
     const FILE_ALLOCSIZE: u32 = 0x4;
+    const FILE_DATALENGTH: u32 = 0x200;
     const NEXT_PRIVATESIZE: u32 = 0x8;
     const NEXT_CLONEID: u32 = 0x100;
     const NEXT_EXT_FLAGS: u32 = 0x200;
@@ -81,7 +81,7 @@ mod imp {
                 | if bulk { CMN_ERROR } else { 0 },
             volattr: 0,
             dirattr: 0,
-            fileattr: FILE_LINKCOUNT | FILE_TOTALSIZE | FILE_ALLOCSIZE,
+            fileattr: FILE_LINKCOUNT | FILE_ALLOCSIZE | FILE_DATALENGTH,
             forkattr: next,
         }
     }
@@ -157,11 +157,11 @@ mod imp {
         if file & FILE_LINKCOUNT != 0 {
             e.links = c.u32()?;
         }
-        if file & FILE_TOTALSIZE != 0 {
-            e.logical = c.u64()?;
-        }
         if file & FILE_ALLOCSIZE != 0 {
             e.alloc = c.u64()?;
+        }
+        if file & FILE_DATALENGTH != 0 {
+            e.logical = c.u64()?;
         }
         let has_private = next & NEXT_PRIVATESIZE != 0;
         if has_private {

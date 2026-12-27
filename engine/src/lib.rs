@@ -17,6 +17,7 @@ pub mod privacy;
 pub mod projects;
 pub mod remove;
 pub mod rules;
+pub mod selftest;
 pub mod settings;
 pub mod space;
 pub mod startup;
@@ -47,6 +48,8 @@ pub struct Engine {
     grants: Mutex<HashSet<(String, String)>>,
     offered: Mutex<HashSet<String>>,
     icons: Mutex<HashMap<PathBuf, String>>,
+    /// What the self-test found, or null before it ran.
+    tested: Mutex<Value>,
 }
 
 #[cfg(target_os = "macos")]
@@ -61,7 +64,7 @@ fn icon_of(_: &Path) -> Option<Vec<u8>> {
 impl Engine {
     pub fn new(ctx: ctx::Ctx) -> Engine {
         let settings = Mutex::new(Engine::load_settings(&ctx));
-        Engine { ctx, reg: Default::default(), pace: Default::default(), settings, apps: Default::default(), tree: Default::default(), last: Default::default(), scan: Mutex::new(Value::Null), grants: Default::default(), offered: Default::default(), icons: Default::default() }
+        Engine { ctx, reg: Default::default(), pace: Default::default(), settings, apps: Default::default(), tree: Default::default(), last: Default::default(), scan: Mutex::new(Value::Null), grants: Default::default(), offered: Default::default(), icons: Default::default(), tested: Mutex::new(Value::Null) }
     }
 
     /// Can Brightwork read what macOS protects? Without it the Trash, Safari and Mail are left out.
@@ -105,6 +108,7 @@ impl Engine {
                 self.after(&r);
                 r
             }
+            "selftest" => self.selftest(),
             "stop" => {
                 self.pace.stop.store(true, Relaxed);
                 Value::Null
