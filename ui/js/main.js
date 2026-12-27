@@ -38,11 +38,14 @@ function badge(id) {
   if (id === 'apps') return D.updates ? D.updates.items.length : 0;
   return 0;
 }
+const diskLine = () => { const d = S.live.disk; return h('div', { class: 'disk' }, h('b', null, `${size(d.free)} free`), ` of ${size(d.total)}`, h('div', { css: { 'margin-top': '6px' } }, level(1 - d.free / d.total))); };
 function drawSide() {
-  const L = S.live;
+  // The buttons are made anew; put the keyboard back where it was.
+  const at = [...side.querySelectorAll('button.page')].indexOf(document.activeElement);
   side.replaceChildren(h('div', { class: 'drag', 'data-tauri-drag-region': true, css: { width: '214px' } }),
     ...Object.entries(PAGES).flatMap(([id, [name]]) => [id === 'history' && h('div', { class: 'gap' }), h('button', { type: 'button', class: 'page', 'aria-current': S.page === id ? 'page' : null, onclick: () => go(id) }, emblem(id, 23), name, badge(id) > 0 && h('span', { class: 'count', 'aria-label': `${badge(id)} to look at` }, badge(id)))]).filter(Boolean),
-    ...(S.job ? [h('div', { class: 'job' }, h('b', { class: 'cut' }, S.job.label), progress(true))] : L ? [h('div', { class: 'disk' }, h('b', null, `${size(L.disk.free)} free`), ` of ${size(L.disk.total)}`, h('div', { css: { 'margin-top': '6px' } }, level(1 - L.disk.free / L.disk.total)))] : []));
+    ...(S.job ? [h('div', { class: 'job' }, h('b', { class: 'cut' }, S.job.label), progress(true))] : S.live ? [diskLine()] : []));
+  if (at >= 0) side.querySelectorAll('button.page')[at].focus();
 }
 
 let shown = '';
@@ -65,11 +68,19 @@ onPaint(() => {
   if (inMain && held) { const el = main.querySelector(`[aria-label="${CSS.escape(held)}"]`); if (el) el.focus({ preventScroll: true }); }
 });
 
+// Nothing is redrawn between pressing and letting go, or the click would get lost.
+let pressed = false;
+addEventListener('pointerdown', () => { pressed = true; }, true);
+for (const e of ['pointerup', 'pointercancel', 'blur']) addEventListener(e, () => { pressed = false; }, true);
 async function tick() {
   if (document.hidden) return;
   try {
     S.live = await call('live');
-    if (S.page === 'speed' && S.tab.speed === 'memory' && !document.querySelector('dialog[open]')) { S.data.activity = await call('activity'); render(); } else if (!S.job) drawSide();
+    const list = S.page === 'speed' && S.tab.speed === 'memory' && !document.querySelector('dialog[open]') && await call('activity');
+    if (pressed) return;
+    if (list) { S.data.activity = list; render(); }
+    const old = side.querySelector('.disk');
+    if (old) old.replaceWith(diskLine());
   } catch { /* the next round tries again */ }
 }
 /** Something the menu bar asked for before this window could hear it. */

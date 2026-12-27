@@ -31,7 +31,10 @@ try {
   await main.getByText('Welcome aboard').waitFor();
   await b('Start').click();
   await b('Start checkup').waitFor(); await shot('01-start');
+  // Results appear one by one. The last step is slowed down so that this can be seen.
+  await p.route('**/call', async (r) => { if (r.request().postData().includes('"duplicates"')) await p.waitForTimeout(900); await r.continue(); }, { times: 40 });
   await b('Start checkup').click();
+  await main.getByText('Step 6 of 6').waitFor({ timeout: 30000 }); await main.getByText('No known malware').waitFor(); await shot('02a-running');
   await b('Look through it').waitFor({ timeout: 30000 }); await shot('02-checkup');
 
   await nav('Cleanup'); await main.getByText('App caches').first().waitFor(); await shot('03-cleanup');

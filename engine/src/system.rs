@@ -13,6 +13,9 @@ pub struct Last {
     net: Option<(u64, u64, std::time::Instant)>,
     procs: HashMap<i32, u64>,
     procs_at: Option<std::time::Instant>,
+    /// When macOS was last asked what it could free by itself, and what it said. The answer takes it a while.
+    #[cfg(target_os = "macos")]
+    more: Option<(std::time::Instant, u64)>,
 }
 
 pub struct Task {
@@ -61,9 +64,12 @@ impl Engine {
         let (total, free) = self.disk().unwrap_or((0, 0));
         let mut v = json!({ "disk": { "total": total, "free": free } });
         #[cfg(target_os = "macos")]
-        if let Some(n) = crate::mac::available(&self.ctx.home) {
+        {
             // Finder counts this as free too: copies and caches that macOS gives up by itself when space runs out.
-            v["disk"]["more"] = json!(n.saturating_sub(free));
+            if last.more.is_none_or(|m| m.0.elapsed().as_secs() > 60) {
+                last.more = crate::mac::available(&self.ctx.home).map(|n| (std::time::Instant::now(), n.saturating_sub(free)));
+            }
+            v["disk"]["more"] = json!(last.more.map(|m| m.1));
         }
         let ticks = cpu_ticks();
         v["cpu"] = match (last.cpu, ticks) {

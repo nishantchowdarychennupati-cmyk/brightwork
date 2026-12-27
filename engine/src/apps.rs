@@ -191,7 +191,7 @@ impl Engine {
 
     /// Everything on the disk that belongs to these apps, each with the reason why.
     pub fn leftovers(&self, ids: &[u64]) -> Result<Value, String> {
-        let all = self.known_apps();
+        let all = self.find_apps();
         let chosen: Vec<(u64, App)> = {
             let reg = lock(&self.reg);
             ids.iter().filter_map(|id| reg.get(*id).filter(|i| i.scope == "apps").and_then(|i| all.iter().find(|a| a.path == i.path)).map(|a| (*id, a.clone()))).collect()
@@ -462,7 +462,8 @@ impl Engine {
     /// Apps that were dragged to the Trash by hand. Those Brightwork removed itself are already cleared up after.
     pub fn trashed_apps(&self) -> Vec<App> {
         let dir = self.ctx.home(".Trash");
-        let here = self.known_apps();
+        // Looked up now, not remembered: an app that was installed a minute ago still needs its files.
+        let here = self.find_apps();
         let own: std::collections::HashSet<PathBuf> = self.history().iter().flat_map(|r| r["items"].as_array().cloned().unwrap_or_default()).filter_map(|i| i["trash"].as_str().map(PathBuf::from)).collect();
         walk::entries(&dir)
             .iter()

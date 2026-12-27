@@ -12,21 +12,22 @@ export function setJunk(v) {
   v.groups.forEach((g) => g.rows.forEach((r) => r.items.forEach((i) => { if (r.tick) S.picked.add(i.id); })));
 }
 
+// The quick ones first. Looking for copies reads the most, so whoever stops it still has the rest.
+const STEPS = [
+  ['junk', 'Looking for things that can go', async () => setJunk(await call('junk'))],
+  ['startup', 'Checking what starts by itself', async () => { S.data.startup = await call('startup'); }],
+  ['security', 'Checking your security settings', async () => { S.data.security = await call('security'); }],
+  ['malware', 'Looking for malware', async () => { S.data.malware = await call('malware', false); }],
+  ['updates', 'Looking for updates', async () => { S.data.updates = await call('updates'); }],
+  ['duplicates', 'Looking for copies', async () => { S.data.duplicates = await call('duplicates', 1e6); }],
+];
 async function all() {
-  const steps = [
-    ['Looking for things that can go', async () => setJunk(await call('junk'))],
-    ['Checking what starts by itself', async () => { S.data.startup = await call('startup'); }],
-    ['Checking your security settings', async () => { S.data.security = await call('security'); }],
-    ['Looking for malware', async () => { S.data.malware = await call('malware', false); }],
-    ['Looking for copies', async () => { S.data.duplicates = await call('duplicates', 1e6); }],
-    ['Looking for updates', async () => { S.data.updates = await call('updates'); }],
-  ];
   S.problems = [];
-  for (const [label, fn] of steps) {
+  for (const [id] of STEPS) delete S.data[id];
+  for (const [, label, fn] of STEPS) {
     S.job.label = label;
     S.job.p = {};
-    const t = document.querySelector('.checkup h1');
-    if (t) t.textContent = label;
+    render();
     try { await fn(); } catch (e) { if (e.message === 'Stopped') break; S.problems.push(`${label}: ${e.message}`); }
   }
   S.checked = true;
@@ -39,22 +40,8 @@ const outlook = () => {
   return n ? `At the pace of the last weeks the disk is full in about ${n < 14 ? count(n, 'day') : count(Math.round(n / 7), 'week')}.` : '';
 };
 
-export function checkup() {
-  clearFoot();
-  const L = S.live, used = L ? 1 - L.disk.free / L.disk.total : 0, can = sum(ready());
-  if (!glass) glass = porthole();
-  glass.classList.toggle('live', !!busy(KEY));
-  if (L) requestAnimationFrame(() => setLevel(glass, used, can / L.disk.total, `${size(L.disk.free)} of ${size(L.disk.total)} free${can ? `, ${size(can)} can go` : ''}`));
-  const legend = L && h('div', { class: 'legend' }, h('span', null, h('i', { css: { background: '#2f8c88' } }), `${size(L.disk.total - L.disk.free)} used`), can > 0 && h('span', null, h('i', { css: { background: 'var(--foam)' } }), `${size(can)} can go`), h('span', null, h('i', { css: { background: '#06191d' } }), `${size(L.disk.free)} free`));
-  const locked = !S.access && h('div', { class: 'note', css: { 'margin-bottom': '20px' } }, h('p', { class: 'grow' }, 'macOS hides the Trash, Safari and Mail from Brightwork until you allow Full Disk Access.'), btn('Allow access', () => { S.page = 'settings'; render(); }, 'small'));
-
-  if (busy(KEY)) return h('div', { class: 'checkup' }, h('div', null, glass, legend), h('div', null, h('h1', null, S.job.label), h('p', { class: 'say' }, 'Nothing is removed while Brightwork looks.'), progress()));
-  if (!S.checked) {
-    return h('div', { class: 'checkup' }, h('div', null, glass, legend), h('div', null, locked,
-      L && h('div', { class: 'figure' }, size(L.disk.free)), h('h1', null, 'free on this Mac'), h('p', { class: 'say' }, `${outlook()} One checkup looks for files that can go, malware, copies, updates and risky settings. You decide what happens next.`.trim()),
-      btn('Start checkup', () => job('Starting', all, KEY), 'go big')));
-  }
-
+/** What the checkup found so far, the most urgent first. */
+function results() {
   const D = S.data, rows = [];
   const add = (id, title, text, page, tab, st) => rows.push({ id, title, text, page, tab, st });
   if (D.malware) add('malware', D.malware.items.length ? `${count(D.malware.items.length, 'harmful file')} found` : 'No known malware', `${count(D.malware.checked, 'file')} compared with ${count(D.malware.rules, 'rule')} from Apple.`, 'protection', 'malware', D.malware.items.length ? 'bad' : 'ok');
@@ -69,6 +56,31 @@ export function checkup() {
   if (D.updates) add('updates', D.updates.items.length ? `${count(D.updates.items.length, 'update')} available` : 'Apps are up to date', D.updates.items.length ? D.updates.items.slice(0, 4).map((i) => i.name).join(', ') : `${count(D.updates.checked, 'app')} checked.`, 'apps', 'updates', D.updates.items.length ? 'warn' : 'ok');
   const rank = { bad: 0, warn: 1, unknown: 2, ok: 3 };
   rows.sort((a, b) => rank[a.st] - rank[b.st]);
+  return rows;
+}
+
+export function checkup() {
+  clearFoot();
+  const L = S.live, used = L ? 1 - L.disk.free / L.disk.total : 0, can = sum(ready());
+  if (!glass) glass = porthole();
+  glass.classList.toggle('live', !!busy(KEY));
+  if (L) requestAnimationFrame(() => setLevel(glass, used, can / L.disk.total, `${size(L.disk.free)} of ${size(L.disk.total)} free${can ? `, ${size(can)} can go` : ''}`));
+  const legend = L && h('div', { class: 'legend' }, h('span', null, h('i', { css: { background: '#2f8c88' } }), `${size(L.disk.total - L.disk.free)} used`), can > 0 && h('span', null, h('i', { css: { background: 'var(--foam)' } }), `${size(can)} can go`), h('span', null, h('i', { css: { background: '#06191d' } }), `${size(L.disk.free)} free`));
+  const locked = !S.access && h('div', { class: 'note', css: { 'margin-bottom': '20px' } }, h('p', { class: 'grow' }, 'macOS hides the Trash, Safari and Mail from Brightwork until you allow Full Disk Access.'), btn('Allow access', () => { S.page = 'settings'; render(); }, 'small'));
+
+  if (busy(KEY)) {
+    const now = STEPS.findIndex((x) => x[1] === S.job.label), rows = results();
+    if (S.data.junk) rows.unshift({ title: `${size(can)} can go`, text: 'Caches, logs and other files nobody misses.', st: 'ok' });
+    return h('div', { class: 'checkup done' }, h('div', null, glass, legend), h('div', null, h('h1', null, S.job.label), h('p', { class: 'say', css: { 'margin-bottom': '12px' } }, `Step ${now + 1} of ${STEPS.length}. Nothing is removed while Brightwork looks.`), progress(),
+      rows.length > 0 && h('div', { class: 'list', css: { 'margin-top': '22px' } }, rows.map((r) => h('div', { class: 'row' }, state(r.st, ''), h('div', { class: 'grow' }, h('h3', null, r.title), h('div', { class: 'sub cut' }, r.text)))))));
+  }
+  if (!S.checked) {
+    return h('div', { class: 'checkup' }, h('div', null, glass, legend), h('div', null, locked,
+      L && h('div', { class: 'figure' }, size(L.disk.free)), h('h1', null, 'free on this Mac'), h('p', { class: 'say' }, `${outlook()} One checkup looks for files that can go, malware, copies, updates and risky settings. You decide what happens next.`.trim()),
+      btn('Start checkup', () => job('Starting', all, KEY), 'go big')));
+  }
+
+  const D = S.data, rows = results();
   const groups = D.junk ? D.junk.groups.filter((g) => g.rows.some((r) => r.items.some((i) => S.picked.has(i.id)))).map((g) => g.title.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())) : [];
   const said = groups.length > 1 ? `${groups.slice(0, -1).join(', ')} and ${groups[groups.length - 1]}` : groups[0] || '';
   const more = D.junk ? sum(D.junk.groups) - can : 0;

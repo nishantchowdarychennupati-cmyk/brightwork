@@ -243,6 +243,29 @@ fn uninstalling_takes_what_belongs_to_the_app_and_nothing_else() {
 }
 
 #[test]
+fn a_second_copy_in_the_trash_does_not_cost_the_installed_app_its_files() {
+    let (m, e) = start("copy");
+    ok(&e, "apps", json!([]));
+    // Installed after the list was made, and a second copy thrown away.
+    for at in ["Applications/Late.app", "Users/me/.Trash/Late.app"] {
+        m.put(format!("{at}/Contents/Info.plist"), fixture::plist("<key>CFBundleIdentifier</key><string>com.late.app</string><key>CFBundleName</key><string>Late</string>").as_bytes());
+    }
+    m.file("Users/me/Library/Preferences/com.late.app.plist", 4, 1);
+    assert_eq!(ok(&e, "trashedApps", json!([])), json!([]));
+    assert!(call(&e, "trashedLeftovers", json!(["com.late.app"])).is_err());
+    fs::remove_dir_all(m.root.join("Applications/Late.app")).unwrap();
+    assert_eq!(arr(&ok(&e, "trashedApps", json!([]))).len(), 1);
+
+    // Two copies are installed and one is removed: what both share stays.
+    let apps = ok(&e, "apps", json!([]));
+    m.put("Users/me/Applications/Paint.app/Contents/Info.plist", fixture::plist("<key>CFBundleIdentifier</key><string>com.acme.paint</string><key>CFBundleName</key><string>Paint</string>").as_bytes());
+    let id = arr(&apps).iter().find(|a| a["name"] == "Paint").unwrap()["id"].clone();
+    let l = ok(&e, "leftovers", json!([[id]]));
+    let ticked: Vec<&Value> = arr(&l[0]["files"]).iter().filter(|f| f["tick"] == true).collect();
+    assert!(ticked.is_empty(), "{ticked:?}");
+}
+
+#[test]
 fn a_changed_history_cannot_place_files_anywhere() {
     let (m, e) = start("forged");
     m.put("Users/me/.Trash/evil.plist", b"x");
