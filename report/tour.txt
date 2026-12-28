@@ -1,0 +1,16 @@
+tour: welcome
+tour: checkup
+tour: cleanup and undo
+tour: make room
+tour: duplicates
+tour: similar pictures
+tour: space map
+tour: uninstall and put back
+tour: protection
+tour: speed
+tour: settings
+the menu bar icon is at 748, 30
+the menu bar icon is at 748, 30
+tour: menu bar
+tour: an app in the Trash
+tour: every step worked

@@ -1,0 +1,47 @@
+Brightwork 3.0.0 on /Users/runner
+Full Disk Access: true
+ok   Reads its own files correctly: 8 of 8
+ok   Reads folders of macOS correctly: 1185 entries
+ok   Measures sizes correctly: 3117 KB
+ok   Sees which apps are open: Finder and Dock
+ok   Sees which files are in use: its own and those of others
+ok   Leaves important places alone: 28 places
+ok   Can undo a clean: removed, back again, removed for good
+ok   Can put things back from the Trash: there and back
+live                   47 ms  battery: null, cpu: null, disk: {"free":100123373568,"more":967455109,"total":343073095680}, mem: {"apps":1472249856,"compressed":707641344,"files":3773956096,"pressure":"normal","swap":0,"system":1290682368,"total":7516192768,"used":3470573568}, thermal: 0, uptime: 654
+live                    0 ms  battery: null, cpu: 0.2775330396475771, disk: {"free":100139753472,"more":967455109,"total":343073095680}, mem: {"apps":1482883072,"compressed":706428928,"files":3783507968,"pressure":"normal","swap":0,"system":1290862592,"total":7516192768,"used":3480174592}, net: {"down":44609.22864216052,"up":12166.153266043777}, thermal: 0, uptime: 655
+activity               28 ms  40 entries {"bundle":"","count":8,"cpu":0.0,"file":null,"memory":203516160,"name":"hosted-compute-agent","quit":false}
+activity                3 ms  40 entries {"bundle":"","count":8,"cpu":0.7759008179205659,"file":null,"memory":203794688,"name":"hosted-compute-agent","quit":false}
+health                726 ms  battery: null, disk: {"model":null,"verdict":null,"wear":null}, system: {"build":"25G342","chip":"Apple M1 (Virtual)","macos":"26.7.3","memory":7516192768,"model":"VirtualMac2,1"}
+trend                   0 ms  days: 0 entries, full_in: null
+tasks                   0 ms  9 entries {"admin":true,"id":"dns","name":"Forget website addresses","what":"Clears the list of addresses this Mac remembers (the DNS cache).","when":"A website opens on your phone but not here."}
+settings                0 ms  exclusions: 0 entries, menu: "disk", projects: 0 entries, remind_gb: 5, undo_seconds: 60, watch_trash: true, welcomed: false
+apps                81346 ms  22 entries {"bundle":"org.mozilla.firefox","cask":"firefox","file":"/Applications/Firefox.app","from":"Homebrew","id":1,"name":"Firefox","note":"","open":false,"path":"/Applications/Firefox.app","size":555593728,"uninstaller":null,"used":0,"version":"162.0"}
+leftovers             728 ms  1 entries {"file":"/Applications/Firefox.app","files":[{"admin":false,"holds":null,"id":23,"kind":"record","name":"firefox","path":"/opt/homebrew/Caskroom/firefox","place":"Homebrew","size":16384,"sure":3,"tick":true,"why":"Homebrew's record of this app"}],"id":1,"name":"Firefox","signer":"Mozilla Corporation","size":555593728,"team":"43AQ936H96"}
+leftovers             394 ms  1 entries {"file":"/Applications/Google Chrome.app","files":[{"admin":false,"holds":null,"id":24,"kind":"record","name":"google-chrome","path":"/opt/homebrew/Caskroom/google-chrome","place":"Homebrew","size":65536,"sure":3,"tick":true,"why":"Homebrew's record of this app"}],"id":2,"name":"Google Chrome","signer":"Google LLC","size":791912448,"team":"EQHXZ8M8AV"}
+leftovers             386 ms  1 entries {"file":"/Applications/Google Chrome for Testing.app","files":[],"id":3,"name":"Google Chrome for Testing","signer":"","size":395784192,"team":""}
+leftovers             251 ms  1 entries {"file":"/Applications/Python 3.12/IDLE.app","files":[],"id":4,"name":"IDLE","signer":"","size":221184,"team":""}
+junk                 2114 ms  groups: 6 entries, ready: 5914624, time: 1798440923
+prepare                19 ms  by: {"clear":{"bytes":53248,"count":3}}, bytes: 53248, count: 3, items: 3 entries, kept: 3 entries, token: "1885801989275693"
+room                    0 ms  ask: 1 entries, enough: false, goal: 5000000000, picked: 15 entries, reach: 549867520, total: 549867520
+orphans               397 ms  0 entries 
+extensions              5 ms  2 entries {"admin":false,"id":46,"name":"ExtensionsCache","path":"~/Library/Spotlight/ExtensionsCache","size":4096,"tag":"Search importer","version":""}
+trashedApps           115 ms  0 entries 
+similar              1831 ms  groups: 5 entries, left: 0
+downloads               0 ms  0 entries 
+cloud                   0 ms  0 entries 
+startup              1058 ms  13 entries {"always":false,"app":null,"command":"","file":"/Library/LaunchDaemons/SessionManagerPlugin.plist","id":112,"kind":"system","label":"session-manager-plugin","level":"warn","name":"Session manager plugin","on":true,"path":"/Library/LaunchDaemons/SessionManagerPlugin.plist","program":"","running":null,"signer":"","why":"Nobody signed it, so macOS cannot say who made it"}
+meddling              225 ms  5 entries {"open":"","state":"warn","text":"The file /etc/hosts redirects one address, for example \"192.168.64.10 iad20-eo1210-878320c0-bdd0-4f8a-9bc3-8e1c4cdff6b9-96200326CC6A.local iad20-eo1210-878320c0-bdd0-4f8a-9bc3-8e1c4cdff6b9-96200326CC6A\". Ad blockers and work tools do this, but adware can too.","title":"Website address list"}
+security              289 ms  8 entries {"open":"x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?FileVault","state":"warn","text":"FileVault is off. Whoever has this Mac can read your files.","title":"Disk encryption"}
+privacy                21 ms  1 entries {"bundle":"","icon":null,"items":[{"id":115,"name":"Recent servers","path":"~/Library/Application Support/com.apple.sharedfilelist/com.apple.LSSharedFileList.RecentServers.sfl4","size":4096,"what":"Only the list goes, never the files."},{"id":116,"name":"Recent documents","path":"~/Library/Application Support/com.apple.sharedfilelist/com.apple.LSSharedFileList.RecentDocuments.sfl4","size":4096,"what":"Only 
+browserExtensions      51 ms  0 entries 
+wifi                   61 ms  no: This Mac has no Wi-Fi
+permissions            58 ms  6 entries {"client":"/Library/Application Support/Veertu/Anka/addons/ankarund","file":null,"gone":false,"grants":[{"service":"AppleEvents","since":1655808179,"title":"Control other apps"},{"service":"PostEvent","since":1644565949,"title":"Send keystrokes"}],"name":"ankarund"}
+history                 0 ms  items: 2 entries, total: 454418432
+malwareLast             0 ms  checked: 85, found: 0, time: 1798440448
+large                1953 ms  41 entries {"changed":1798440327,"created":1798440327,"free":176893952,"id":118,"kind":"other","name":"libobjc2_app_kit-88a8ecfb3e1b03af.rlib","path":"~/work/brightwork/brightwork/target/debug/build/objc2-app-kit/88a8ecfb3e1b03af/out/libobjc2_app_kit-88a8ecfb3e1b03af.rlib","size":176893952,"used":1798440351}
+duplicates           2603 ms  27 entries {"extra":172646400,"files":[{"changed":1788455270,"created":1788455270,"free":172646400,"id":165,"kind":"other","name":"lib_InternalSwiftScan.dylib","path":"~/hostedtoolcache/CodeQL/2.27.7/x64/codeql/swift/resource-dir/osx64/host/lib_InternalSwiftScan.dylib","size":172646400,"used":1788455270},{"changed":1788455270,"created":1788455270,"free":172646400,"id":166,"kind":"other","name":"lib_InternalSwiftScan.
+spaceScan           12491 ms  crumbs: 1 entries, denied: 0, files: 418652, grown: {"items":[],"since":null}, hidden: 0, items: 25 entries, path: "/Users/runner", rest: 69632, size: 33977956188
+malware              1443 ms  checked: 88, clamav: null, deep: false, items: 0 entries, left: 1, rules: 333, stopped: false, time: 1798440946, unused: 0, updated: 1797310154, version: 5287
+updates              2969 ms  checked: 3, items: 3 entries, time: 1798440949, unknown: 12 entries
+Every scan came back.

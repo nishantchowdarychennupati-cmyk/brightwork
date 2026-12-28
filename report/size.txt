@@ -1,0 +1,3 @@
+version 3.0.0,  11M installed, 5.0M to download
+open: 102016   0.0 (memory in KB, processor in %)
+window closed: 102384   0.0

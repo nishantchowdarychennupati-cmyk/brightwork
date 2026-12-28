@@ -1,0 +1,47 @@
+   Compiling brightwork-engine v3.0.0 (/Users/runner/work/brightwork/brightwork/engine)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.65s
+     Running tests/real_mac.rs (target/debug/build/brightwork-engine/bb4b0e3a5f86c84d/out/real_mac-bb4b0e3a5f86c84d)
+
+running 9 tests
+test a_file_in_use_stays ... ok
+test a_real_clean_can_be_undone_and_then_frees_what_it_promised ...      647135232  "App caches"
+     400007168    [x] "Big" ("test.brightwork.big")
+     186032128    [ ] "bazel" ("bazel")
+      60350464    [ ] "bazelisk" ("bazelisk")
+        446464    [ ] "Animoji" ("animoji")
+        196608    [ ] "softwareupdate" ("softwareupdate")
+        102400    [ ] "carthage" ("carthage")
+        233472  "Logs and reports"
+        225280    [x] "App logs" ("logs")
+          8192    [x] "Crash reports" ("crashes")
+      59973632  "macOS leftovers"
+      41693184    [x] "Help pages" ("help")
+       6377472    [x] "Wallpaper previews" ("wallpaper-cache")
+       6311936    [x] "Photo analysis leftovers" ("media-analysis")
+       5591040    [x] "Music, TV and Podcasts artwork" ("apple-media")
+     467042304  "Media and downloads"
+     467042304    [ ] "Downloaded aerial wallpapers" ("aerials")
+     210554880  "Developer files"
+     118517760    [ ] "Rust packages" ("cargo")
+      57569280    [ ] "Homebrew downloads" ("homebrew")
+      28487680    [ ] "Other command-line tools" ("tools")
+       3784704    [ ] "Android Studio" ("android")
+       2191360    [ ] "Python packages" ("pip")
+          4096    [ ] "npm" ("npm")
+plan: 10 items, 454418432 bytes; kept ["\"CoreSimulator\": \"A program is using it right now\"", "\"hca.log\": \"A program is using it right now\"", "\"com.apple.AppleMediaServices\": \"A program is using it right now\""]
+failed: []
+undone: {"back":12,"lost":0}
+promised 454418432 and the disk gained 439640064
+ok
+test a_startup_item_can_be_switched_off_on_and_removed ... {"always":true,"app":null,"command":"/bin/sleep 3000","file":"/Users/runner/Library/LaunchAgents/test.brightwork.agent.plist","id":1,"kind":"you","label":"test.brightwork.agent","level":"ok","name":"Agent","on":true,"path":"~/Library/LaunchAgents/test.brightwork.agent.plist","program":"/bin/sleep","running":null,"signer":"Apple","why":""}
+ok
+test apples_malware_rules_work ... malware: 333 rules, 0 unused, 85 files, version 5287, hits []
+[{"open":"x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?FileVault","state":"warn","text":"FileVault is off. Whoever has this Mac can read your files.","title":"Disk encryption"},{"open":"x-apple.systempreferences:com.apple.Network-Settings.extension?Firewall","state":"warn","text":"The firewall is off. Turn it on if you use public Wi-Fi.","title":"Firewall"},{"open":"x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension","state":"ok","text":"Gatekeeper checks new apps before they open.","title":"App check"},{"open":"","state":"warn","text":"System Integrity Protection is off. Turn it on again in Recovery.","title":"System protection"},{"open":"x-apple.systempreferences:com.apple.Lock-Screen-Settings.extension","state":"ok","text":"Your Mac asks for the password after the screen turns off.","title":"Screen lock"},{"open":"x-apple.systempreferences:com.apple.Software-Update-Settings.extension","state":"warn","text":"Security updates are not installed by themselves.","title":"Security updates"},{"open":"x-apple.systempreferences:com.apple.Sharing-Settings.extension","state":"warn","text":"Other computers can log in to this Mac over the network.","title":"Remote login"},{"open":"","state":"ok","text":"Apple's rules on this Mac are version 5287. The last update came 13 days ago.","title":"Malware rules"}]
+ok
+test macos_answers_about_apps_signatures_icons_and_itself ... /bin/sleep: Signature { team: "", signer: "macOS Software Signing", apple: true, doubtful: false, groups: [] }
+/System/Applications/Calculator.app: Signature { team: "", signer: "macOS Software Signing", apple: true, doubtful: false, groups: [] }
+live: {"battery":null,"cpu":null,"disk":{"free":101924536320,"more":1206673797,"total":343073095680},"mem":{"apps":2936913920,"compressed":292896768,"files":2477572096,"pressure":"normal","swap":0,"system":1291829248,"total":7516192768,"used":4521639936},"thermal":0,"uptime":267}
+error: test failed, to rerun pass `-p brightwork-engine --test real_mac`
+
+Caused by:
+  process didn't exit successfully: `/Users/runner/work/brightwork/brightwork/target/debug/build/brightwork-engine/bb4b0e3a5f86c84d/out/real_mac-bb4b0e3a5f86c84d --nocapture --test-threads=1` (signal: 5, SIGTRAP: trace/breakpoint trap)
