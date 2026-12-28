@@ -3,19 +3,19 @@
 A cleaner for one Mac: yours. It finds what can go, explains it, and removes nothing you have not seen.
 
 **[Download Brightwork.dmg](https://github.com/nishantchowdarychennupati-cmyk/brightwork/raw/downloads/Brightwork.dmg)**
-for Macs with Apple silicon (M1 and later) and macOS 13 or later. The repository is private, so you have to be signed
-in to GitHub.
+for Macs with Apple silicon (M1 and later) and macOS 13 or later.
 
 ## Install
 
-1. Open the DMG and drag Brightwork onto the Applications folder.
-2. Open Terminal, paste this line and press Return:
+1. If an older Brightwork is open, quit it.
+2. Open the DMG and drag Brightwork onto the Applications folder.
+3. Open Terminal, paste this line and press Return:
 
    ```bash
    xattr -dr com.apple.quarantine /Applications/Brightwork.app
    ```
 
-3. Open Brightwork and allow Full Disk Access when it asks.
+4. Open Brightwork and allow Full Disk Access when it asks.
 
 macOS blocks apps from the internet whose makers do not pay Apple for a developer account. The line lifts that block
 for this app and nothing else.
