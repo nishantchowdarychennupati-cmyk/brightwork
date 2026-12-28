@@ -62,6 +62,7 @@ fn main() {
             let e = h.state::<Shell>().engine.clone();
             std::thread::spawn(move || {
                 e.purge_old();
+                e.forget_old_version();
                 e.selftest();
             });
             Ok(())

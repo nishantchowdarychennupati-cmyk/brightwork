@@ -317,6 +317,24 @@ fn files_come_back_from_the_trash_of_icloud_and_to_homebrew() {
 }
 
 #[test]
+fn an_older_brightwork_leaves_nothing_behind() {
+    let (m, e) = start("older");
+    let own = "Users/me/Library/Application Support/Brightwork";
+    for old in ["Code Cache/js/index", "GPUCache/data_0", "Local State", "Preferences", "Network/Cookies"] {
+        m.put(format!("{own}/{old}"), b"chromium");
+    }
+    let elsewhere = m.put("Users/me/Documents/letter.txt", b"dear");
+    std::os::unix::fs::symlink(&elsewhere, m.root.join(own).join("SingletonLock")).unwrap();
+    m.put(format!("{own}/settings.json"), br#"{"remind_gb":20}"#);
+    m.put(format!("{own}/Undo/1-1/moves.json"), b"[]");
+    e.forget_old_version();
+    let mut left: Vec<String> = fs::read_dir(m.root.join(own)).unwrap().map(|f| f.unwrap().file_name().into_string().unwrap()).collect();
+    left.sort();
+    assert_eq!(left, ["Undo", "settings.json"]);
+    assert_eq!(fs::read(elsewhere).unwrap(), b"dear");
+}
+
+#[test]
 fn a_changed_history_cannot_place_files_anywhere() {
     let (m, e) = start("forged");
     m.put("Users/me/.Trash/evil.plist", b"x");

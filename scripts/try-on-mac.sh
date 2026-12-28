@@ -114,6 +114,8 @@ sleep 5
 picture real-shown-again
 kill $pid
 cat "$out/app.txt"
+# What "Allow access" does first, so that the list in System Settings does not show an older Brightwork as allowed.
+must "it may ask for Full Disk Access anew" limit 10 tccutil reset SystemPolicyAllFiles local.brightwork
 ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i brightwork && { echo "PROBLEM: it crashed"; problems+=("it crashed"); head -c 6000 ~/Library/Logs/DiagnosticReports/*rightwork* | head -150; }
 
 if [ ${#problems[@]} -gt 0 ]; then

@@ -538,14 +538,16 @@ impl FilterDir for std::io::Result<fs::Metadata> {
 /// Deletes a file or a whole folder, read-only and locked ones included. Links are removed, not followed.
 pub fn force_remove(p: &Path) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt;
-    let del = |p: &Path| if p.symlink_metadata().is_ok_and(|m| m.is_dir()) { fs::remove_dir_all(p) } else { fs::remove_file(p) };
+    let folder = p.symlink_metadata().is_ok_and(|m| m.is_dir());
+    let del = |p: &Path| if folder { fs::remove_dir_all(p) } else { fs::remove_file(p) };
     if p.symlink_metadata().is_err() || del(p).is_ok() {
         return Ok(());
     }
     if cfg!(target_os = "macos") {
         let _ = run("/usr/bin/chflags", &["-R", "-P", "nouchg,nouappnd", &p.to_string_lossy()], secs(120));
     }
-    let mut dirs = vec![p.to_path_buf()];
+    // Only real folders: the permissions of a link are those of what it points to.
+    let mut dirs = if folder { vec![p.to_path_buf()] } else { vec![] };
     while let Some(d) = dirs.pop() {
         let _ = fs::set_permissions(&d, fs::Permissions::from_mode(0o700));
         dirs.extend(crate::walk::entries(&d).into_iter().filter(|e| e.kind == crate::attrs::Kind::Dir).map(|e| d.join(e.name)));
@@ -617,6 +619,19 @@ impl Engine {
     pub fn purge_old(&self) {
         for e in crate::walk::entries(&self.ctx.data().join("Undo")) {
             let _ = force_remove(&self.ctx.data().join("Undo").join(e.name));
+        }
+    }
+
+    /// Versions before 3 were built on Chromium, which kept its caches in Brightwork's own folder. Brightwork never
+    /// offers that folder for cleaning, so it clears up after itself.
+    pub fn forget_old_version(&self) {
+        const CHROMIUM: &[&str] = &[
+            "Cache", "Code Cache", "GPUCache", "DawnCache", "DawnGraphiteCache", "DawnWebGPUCache", "GrShaderCache", "GraphiteDawnCache", "ShaderCache", "Local Storage", "Session Storage", "IndexedDB",
+            "WebStorage", "databases", "File System", "Service Worker", "SharedStorage", "Shared Dictionary", "blob_storage", "shared_proto_db", "Partitions", "Network", "Cookies", "Cookies-journal", "Trust Tokens",
+            "Trust Tokens-journal", "Network Persistent State", "TransportSecurity", "Preferences", "Local State", "Crashpad", "DIPS", "DIPS-shm", "DIPS-wal", "VideoDecodeStats", "SingletonLock", "SingletonCookie", "SingletonSocket",
+        ];
+        for n in CHROMIUM {
+            let _ = force_remove(&self.ctx.data().join(n));
         }
     }
 
