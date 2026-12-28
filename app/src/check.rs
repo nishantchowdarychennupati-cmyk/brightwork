@@ -38,6 +38,7 @@ pub fn run() -> i32 {
         ask(n, vec![]);
     }
     let apps = ask("apps", vec![]);
+    ask("appSizes", vec![]);
     for a in apps.as_array().into_iter().flatten().take(4) {
         ask("leftovers", vec![json!([a["id"]])]);
     }

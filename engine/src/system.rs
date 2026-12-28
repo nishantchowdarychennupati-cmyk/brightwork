@@ -156,9 +156,11 @@ impl Engine {
             if !crate::mac::quit(bundle) {
                 return Err("The app did not react. Quit it yourself, then try again".into());
             }
+            // Gone when its programs are gone. macOS's own list of apps can lag behind.
+            let paths: Vec<PathBuf> = crate::mac::running_apps().unwrap_or_default().into_iter().filter(|a| a.bundle == bundle).map(|a| a.path).collect();
             for _ in 0..40 {
                 std::thread::sleep(std::time::Duration::from_millis(150));
-                if !crate::busy::Busy::now(&self.ctx).app(bundle) {
+                if !crate::mac::processes().iter().any(|p| paths.iter().any(|a| p.path.starts_with(a.join("Contents/MacOS")))) {
                     return Ok(true);
                 }
             }

@@ -1,12 +1,28 @@
 // Installed apps: remove them completely, update them, and clear up after ones that are gone.
 
-import { S, h, btn, size, count, sum, call, job, busy, working, intro, top, take, prune, tick, foot, repaintFoot, chips, render, empty, face, ago, state, app, say, date } from './lib.js';
+import { S, h, btn, size, count, sum, call, job, busy, working, intro, top, take, prune, tick, foot, repaintFoot, chips, render, empty, face, ago, state, app, say, onEvent } from './lib.js';
 import { line } from './art.js';
 
 const DAY = 86400;
 const KIND = { data: 'What the app saved', settings: 'Settings', cache: 'Caches', log: 'Logs', job: 'Helpers that run in the background', record: 'Records' };
 const SURE = { 3: 'Certain', 2: 'Likely', 1: 'A guess' };
-const list = () => job('Listing apps', async () => { S.data.apps = await call('apps'); });
+async function list() {
+  await job('Listing apps', async () => { S.data.apps = await call('apps'); });
+  sizes();
+}
+/** The names are there at once. The sizes follow one by one, and the list is sorted when all are known. */
+async function sizes() {
+  const mine = S.data.apps;
+  if (!mine) return;
+  try { new Map(await call('appSizes')).forEach((n, id) => { const a = mine.find((x) => x.id === id); if (a) a.size = n; }); } catch { /* without sizes it is still a list */ }
+  if (S.data.apps === mine && S.page === 'apps' && S.tab.apps === 'uninstall' && !S.review) render();
+}
+onEvent((m) => {
+  if (m.event !== 'size') return;
+  const a = (S.data.apps || []).find((x) => x.id === m.id), el = document.querySelector(`[data-app="${m.id}"]`);
+  if (a) a.size = m.size;
+  if (el) el.textContent = size(m.size);
+});
 
 /** Opens the review for these apps. */
 export async function review(ids) {
@@ -66,7 +82,7 @@ export function uninstall() {
   const draw = () => {
     const rows = d.filter((a) => a.name.toLowerCase().includes(f.q.toLowerCase()) && (!f.show || tests[f.show](a))).sort((a, b) => (sort === 'size' ? b.size - a.size : sort === 'used' ? (a.used || 9e9) - (b.used || 9e9) : a.name.localeCompare(b.name)));
     box.replaceChildren(...(rows.length ? rows.map((a) => h('label', { class: 'row' }, tick(a.id, a.name), face(a.file, a.name), h('div', { class: 'grow' }, h('div', { class: 'cut' }, a.name), h('div', { class: 'sub cut' }, a.uninstaller ? h('span', { class: 'state warn' }, line('warn', 13), `Has drivers that only the uninstaller of ${a.uninstaller} removes`) : a.note ? h('span', { class: 'state warn' }, line('warn', 13), a.note) : [a.version && `Version ${a.version}`, a.from].filter(Boolean).join(', '))),
-      a.open && h('span', { class: 'aside' }, 'Open'), h('span', { class: 'aside' }, ago(a.used)), h('span', { class: 'num' }, size(a.size)))) : [h('div', { class: 'row sub' }, 'No app matches.')]));
+      a.open && h('span', { class: 'aside' }, 'Open'), h('span', { class: 'aside' }, ago(a.used)), h('span', { class: 'num', 'data-app': a.id }, a.size === null ? '…' : size(a.size)))) : [h('div', { class: 'row sub' }, 'No app matches.')]));
   };
   draw();
   const set = (x) => { S.filter.apps = Object.assign(f, x); render(); };

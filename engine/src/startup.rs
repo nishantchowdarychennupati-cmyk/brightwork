@@ -40,6 +40,9 @@ fn judge(label: &str, prog: &str, all: &str, missing: bool, sig: &Signature, scr
     if missing {
         return ("warn", "The program it starts no longer exists, so it does nothing".into());
     }
+    if prog.is_empty() {
+        return ("warn", "It names no program to start, so it does nothing".into());
+    }
     if label.starts_with("com.apple.") && !sig.apple {
         return ("warn", "It uses Apple's name but Apple did not sign it".into());
     }
@@ -242,6 +245,7 @@ mod tests {
         assert_eq!(j("com.x", "/private/tmp/x", "", false, &s), "bad");
         assert_eq!(j("com.apple.updater", "/Library/x", "", false, &s), "warn");
         assert_eq!(j("com.x", "/Library/x", "", true, &s), "warn");
+        assert!(judge("com.x", "", "", false, &Signature::default(), false).1.starts_with("It names no program"));
         assert_eq!(j("com.x", "/Users/me/.hidden/x", "", false, &s), "warn");
         assert_eq!(j("com.x", "/Library/x", "", false, &Signature::default()), "warn");
         assert_eq!(j("com.acme.x", "/Library/x", "", false, &Signature { doubtful: true, ..s.clone() }), "warn");

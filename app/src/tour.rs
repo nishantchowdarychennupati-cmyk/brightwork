@@ -43,6 +43,20 @@ pub fn step(h: &AppHandle, name: &str, args: &[Value]) -> Result<Value, String> 
             let h2 = h.clone();
             let _ = h.run_on_main_thread(move || panel(&h2, x, y));
         }
+        // A real press of the mouse button, to see that small windows and the menu bar icon react to one.
+        #[cfg(target_os = "macos")]
+        "tour:click" => {
+            let n = |i: usize| args.get(i).and_then(|v| v.as_f64()).unwrap_or(0.0);
+            click(n(0), n(1));
+        }
+        "tour:window" => {
+            let w = h.get_webview_window(text).filter(|w| w.is_visible().unwrap_or(false));
+            return Ok(w.and_then(|w| Some((w.outer_position().ok()?, w.outer_size().ok()?, w.scale_factor().ok()?))).map(|(p, s, k)| json!([p.x as f64 / k, p.y as f64 / k, s.width as f64 / k, s.height as f64 / k])).unwrap_or(Value::Null));
+        }
+        "tour:icon" => {
+            let r = h.tray_by_id("main").and_then(|t| t.rect().ok().flatten());
+            return Ok(json!(r.map(|r| (r.position.to_physical::<f64>(1.0), r.size.to_physical::<f64>(1.0))).map(|(p, s)| [p.x + s.width / 2.0, p.y + s.height / 2.0])));
+        }
         "tour:say" => println!("tour: {text}"),
         "tour:exists" => return Ok(json!(h.state::<Shell>().engine.ctx.root.join(text).symlink_metadata().is_ok())),
         "tour:trash" => {
@@ -57,4 +71,27 @@ pub fn step(h: &AppHandle, name: &str, args: &[Value]) -> Result<Value, String> 
         _ => return Err(format!("Unknown step: {name}")),
     }
     Ok(Value::Null)
+}
+
+#[cfg(target_os = "macos")]
+fn click(x: f64, y: f64) {
+    use std::ffi::c_void;
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct Point(f64, f64);
+    #[link(name = "CoreGraphics", kind = "framework")]
+    extern "C" {
+        fn CGEventCreateMouseEvent(source: *const c_void, kind: u32, at: Point, button: u32) -> *const c_void;
+        fn CGEventPost(tap: u32, event: *const c_void);
+    }
+    // moved, pressed, let go
+    for kind in [5, 1, 2] {
+        unsafe {
+            let e = CGEventCreateMouseEvent(std::ptr::null(), kind, Point(x, y), 0);
+            if !e.is_null() {
+                CGEventPost(0, e); // a few bytes that a test does not need to give back
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(90));
+    }
 }

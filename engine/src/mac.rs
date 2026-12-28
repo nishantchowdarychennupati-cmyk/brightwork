@@ -155,7 +155,8 @@ extern "C" {
 struct Own(Cf);
 impl Own {
     fn new(p: Cf) -> Option<Own> {
-        (!p.is_null()).then_some(Own(p))
+        // Not `then_some`: that would make an Own of nothing first and release it, which ends the program.
+        if p.is_null() { None } else { Some(Own(p)) }
     }
 }
 impl Drop for Own {

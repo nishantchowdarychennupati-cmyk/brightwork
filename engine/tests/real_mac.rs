@@ -245,6 +245,26 @@ fn a_startup_item_can_be_switched_off_on_and_removed() {
 }
 
 #[test]
+fn damaged_pictures_are_skipped() {
+    let Some(e) = real() else { return };
+    let d = Dir::new("Pictures/Brightwork test damage");
+    let icon = mac::icon(&PathBuf::from("/System/Applications/Maps.app"), 512.0).unwrap();
+    fs::write(d.0.join("empty.jpg"), b"").unwrap();
+    fs::write(d.0.join("text.heic"), "not a picture ".repeat(4000)).unwrap();
+    fs::write(d.0.join("cut.png"), &icon[..icon.len() / 3]).unwrap();
+    fs::write(d.0.join("head only.png"), &icon[..40]).unwrap();
+    d.put("noise.jpeg", 300_000, 23);
+    fs::create_dir(d.0.join("folder.png")).unwrap();
+    std::os::unix::fs::symlink("/nowhere.jpg", d.0.join("link.jpg")).unwrap();
+    for f in fs::read_dir(&d.0).unwrap().flatten() {
+        println!("{:?}: {}", f.file_name(), mac::picture(&f.path(), 8, 8).is_some());
+        let _ = e.call("thumb", &[json!(f.path())], &|_| {});
+        let _ = e.call("icon", &[json!(f.path())], &|_| {});
+    }
+    ok(&e, "similar", json!([]));
+}
+
+#[test]
 fn pictures_are_read_by_macos_itself() {
     let Some(e) = real() else { return };
     let d = Dir::new("Pictures/Brightwork test pictures");

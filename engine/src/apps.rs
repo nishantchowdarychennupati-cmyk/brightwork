@@ -136,27 +136,38 @@ impl Engine {
         let mut apps = self.find_apps();
         apps.retain(|a| stays(&a.bundle).is_none());
         let paths: Vec<_> = apps.iter().map(|a| a.path.clone()).collect();
-        tell(json!({ "label": format!("Measuring {} apps", apps.len()) }));
-        let sizes = walk::measure(&paths, &self.pace);
         let used = self.last_used(&paths);
         let casks = self.casks();
         let busy = Busy::now(&self.ctx);
         let mut reg = lock(&self.reg);
         let rows: Vec<Value> = apps
             .iter()
-            .zip(sizes)
             .zip(used)
-            .map(|((a, m), used)| {
-                let mut item = Item::new("apps", &a.path, Method::Trash).size(m.alloc, m.free).named(&a.name).owned(&a.bundle);
+            .map(|(a, used)| {
+                let id = reg.add(Item::new("apps", &a.path, Method::Trash).named(&a.name).owned(&a.bundle));
                 let cask = casks.get(&file_name(&a.path).to_lowercase()).cloned();
-                item.also = vec![];
-                let id = reg.add(item);
                 let own = OWN_UNINSTALLER.iter().find(|(p, _)| a.bundle.to_lowercase().starts_with(p)).map(|(_, n)| *n);
-                json!({ "id": id, "name": a.name, "bundle": a.bundle, "version": a.version, "path": self.ctx.short(&a.path), "file": a.path, "size": m.alloc, "used": used, "from": if a.store { "App Store" } else if cask.is_some() { "Homebrew" } else { "" },
+                json!({ "id": id, "name": a.name, "bundle": a.bundle, "version": a.version, "path": self.ctx.short(&a.path), "file": a.path, "size": Value::Null, "used": used, "from": if a.store { "App Store" } else if cask.is_some() { "Homebrew" } else { "" },
                     "cask": cask, "open": busy.app(&a.bundle), "note": arch_note(&a.path.join("Contents/MacOS").join(&a.exec)), "uninstaller": own })
             })
             .collect();
         Ok(json!(rows))
+    }
+
+    /// Measures the listed apps, the small ones first, and tells every size as soon as it is known. Xcode alone has
+    /// hundreds of thousands of files, and nobody should have to wait for that to see a list of names.
+    pub fn app_sizes(&self, tell: crate::Tell) -> Result<Value, String> {
+        let list: Vec<(u64, PathBuf)> = lock(&self.reg).each("apps").map(|(id, i)| (id, i.path.clone())).collect();
+        let slow = |p: &Path| p.join("Contents/Developer").exists();
+        let (last, first): (Vec<_>, Vec<_>) = list.into_iter().partition(|(_, p)| slow(p));
+        let mut out = Vec::new();
+        for (id, p) in first.into_iter().chain(last) {
+            let m = walk::weigh(&p);
+            lock(&self.reg).set_size(id, m.alloc, m.free);
+            tell(json!({ "event": "size", "id": id, "size": m.alloc }));
+            out.push((id, m.alloc));
+        }
+        Ok(json!(out))
     }
 
     /// When each app was last opened, in seconds, or 0 when macOS has no record.

@@ -97,6 +97,11 @@ impl Registry {
         self.items.insert(self.next, i);
         self.next
     }
+    pub fn set_size(&mut self, id: u64, alloc: u64, free: u64) {
+        if let Some(i) = self.items.get_mut(&id) {
+            (i.alloc, i.free) = (alloc, free);
+        }
+    }
     pub fn get(&self, id: u64) -> Option<&Item> {
         self.items.get(&id)
     }

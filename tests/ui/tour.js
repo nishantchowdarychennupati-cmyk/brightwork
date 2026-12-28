@@ -39,7 +39,7 @@
     await step('similar pictures', async () => { await tab('Similar pictures'); await click('Compare pictures'); await text('has the most detail'); await sleep(900); await picture('09-similar'); });
     await step('space map', async () => { await page('Space map'); await click('Map my home folder'); await until('the map', () => document.querySelector('.map button')); await picture('10-space'); });
     await step('uninstall and put back', async () => {
-      await page('Applications'); if (button('List apps')) await click('List apps'); await text('Notes Pro');
+      await page('Applications'); if (button('List apps')) await click('List apps'); await text('Notes Pro'); await until('all sizes', () => ![...document.querySelectorAll('[data-app]')].some((e) => e.textContent === '…'));
       const box = await until('Paint', () => document.querySelector('[aria-label="Choose Paint"]')); box.click(); await click('Continue', '.foot'); await text('What the app saved'); await picture('11-uninstall');
       await click('Uninstall', '.foot'); await click('Uninstall', '#sheet'); await until('the removal', () => document.getElementById('bar').textContent.includes('moved to the Trash'));
       await exists('Applications/Paint.app', false); await exists('Applications/Paint Beta.app', true);
@@ -48,8 +48,30 @@
     await step('protection', async () => { await page('Protection'); await text('compared with'); await tab('Startup items'); await text('It downloads or unpacks code'); await picture('13-startup'); await tab('Security settings'); await text('Disk encryption'); await picture('14-security'); });
     await step('speed', async () => { await page('Speed'); await text('Apps that are open'); await sleep(3500); await picture('15-memory'); await tab('Health'); await text('This Mac'); await picture('16-health'); await tab('Fixes'); await text('Thumbnails are blank'); });
     await step('settings', async () => { await page('Settings'); await text('Leave these alone'); await picture('17-settings'); });
-    await step('menu bar', async () => { await app('panel'); await sleep(3500); await picture('18-panel'); await app('panel'); });
-    await step('an app in the Trash', async () => { await app('trash', 'Applications/Chat.app'); await sleep(9000); await picture('19-notice'); });
+    const mac = navigator.userAgent.includes('Macintosh');
+    const shown = (label, want) => until(`the ${label} window to ${want ? 'open' : 'close'}`, () => shown.is === want || (app('window', label).then((w) => { shown.at = w; shown.is = !!w; }), false), 12000);
+    const press = async (x, y) => { shown.is = undefined; await app('click', x, y); await sleep(700); };
+    await step('a click in the window', async () => {
+      if (!mac) return;
+      const w = await app('window', 'main'), r = [...document.querySelectorAll('#side button')].find((b) => b.textContent.startsWith('Files')).getBoundingClientRect();
+      await press(w[0] + r.left + r.width / 2, w[1] + r.top + r.height / 2);
+      await until('the Files page after a real click', () => document.body.dataset.page === 'files', 8000);
+    });
+    await step('menu bar', async () => {
+      if (!mac) { await app('panel'); await sleep(3500); await picture('18-panel'); await app('panel'); return; }
+      const icon = await app('icon');
+      await press(...icon); await shown('panel', true); await sleep(3000); await picture('18-panel');
+      await press(...icon); await shown('panel', false);
+      await press(...icon); await shown('panel', true);
+      const m = await app('window', 'main'); await press(m[0] + m[2] / 2, m[1] + m[3] - 30); await shown('panel', false);
+    });
+    await step('an app in the Trash', async () => {
+      await app('trash', 'Applications/Chat.app'); await sleep(9000); await picture('19-notice');
+      if (!mac) return;
+      shown.is = undefined; await shown('notice', true);
+      const [x, y] = shown.at;
+      await press(x + 137, y + 83); await shown('notice', false); await text('Chat is in the Trash'); await picture('20-after-the-app');
+    });
     await app('end', errors.length ? `errors on the page: ${errors.slice(0, 5).join(' | ')}` : '');
   } catch (e) {
     try { await app('picture', 'failed'); } catch { /* the message matters more */ }

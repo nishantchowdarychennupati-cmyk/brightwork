@@ -119,6 +119,7 @@ impl Engine {
             "putBack" => self.put_back(text(0), a.get(1).and_then(|v| v.as_u64()).map(|n| n as usize))?,
 
             "apps" => self.list_apps(tell)?,
+            "appSizes" => self.app_sizes(tell)?,
             "leftovers" => self.leftovers(&ids(0))?,
             "orphans" => self.orphans(tell)?,
             "extensions" => self.extensions()?,

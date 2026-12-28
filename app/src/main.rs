@@ -122,7 +122,13 @@ pub fn show(h: &AppHandle) {
     let w = match h.get_webview_window("main") {
         Some(w) => w,
         None => {
-            let b = WebviewWindowBuilder::new(h, "main", WebviewUrl::App("index.html".into())).title("Brightwork").inner_size(1120.0, 740.0).min_inner_size(900.0, 600.0).center().background_color(tauri::window::Color(14, 70, 80, 255));
+            // Never larger than the screen has room for.
+            let (mut wide, mut tall) = (1120.0f64, 740.0f64);
+            if let Ok(Some(m)) = h.primary_monitor() {
+                let (room, s) = (m.work_area().size, m.scale_factor());
+                (wide, tall) = (wide.min(room.width as f64 / s - 24.0), tall.min(room.height as f64 / s - 24.0));
+            }
+            let b = WebviewWindowBuilder::new(h, "main", WebviewUrl::App("index.html".into())).title("Brightwork").inner_size(wide, tall).min_inner_size(wide.min(900.0), tall.min(600.0)).center().background_color(tauri::window::Color(14, 70, 80, 255));
             #[cfg(target_os = "macos")]
             let b = b.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true).traffic_light_position(tauri::LogicalPosition::new(18.0, 22.0));
             match b.build() {
@@ -155,7 +161,7 @@ fn put_away(h: &AppHandle, label: &str) {
 
 /// A small window without a frame, for the menu bar and for notices.
 fn small(h: &AppHandle, label: &str, page: &str, wide: f64, tall: f64) -> tauri::Result<WebviewWindow> {
-    WebviewWindowBuilder::new(h, label, WebviewUrl::App(page.into())).title("Brightwork").inner_size(wide, tall).resizable(false).decorations(false).transparent(true).shadow(true).always_on_top(true).visible_on_all_workspaces(true).skip_taskbar(true).accept_first_mouse(true).visible(false).focused(label == "panel").build()
+    WebviewWindowBuilder::new(h, label, WebviewUrl::App(page.into())).title("Brightwork").inner_size(wide, tall).resizable(false).decorations(false).transparent(true).shadow(true).always_on_top(true).visible_on_all_workspaces(true).skip_taskbar(true).accept_first_mouse(true).visible(false).focused(label == "panel").focusable(label == "panel").build()
 }
 
 fn window_event(w: &tauri::Window, e: &WindowEvent) {

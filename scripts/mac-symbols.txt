@@ -343,6 +343,8 @@ _writev libSystem
 # Not used by any of those. They come from the same headers of Apple as functions above.
 _CFUUIDCreateFromUUIDBytes CoreFoundation
 _CGContextSetInterpolationQuality CoreGraphics
+_CGEventCreateMouseEvent CoreGraphics
+_CGEventPost CoreGraphics
 _CGImageSourceCopyPropertiesAtIndex ImageIO
 _CGImageSourceCreateThumbnailAtIndex ImageIO
 _IOBSDNameMatching IOKit

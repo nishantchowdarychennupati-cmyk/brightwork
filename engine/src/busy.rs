@@ -53,9 +53,18 @@ fn low(p: &Path) -> PathBuf {
     PathBuf::from(p.to_string_lossy().to_lowercase())
 }
 
+/// From two sources, because each one alone can miss something: macOS's list of apps is sometimes a moment behind, and
+/// a program without a bundle has no identifier.
 #[cfg(target_os = "macos")]
 fn running() -> Option<HashSet<String>> {
-    crate::mac::running_apps().map(|v| v.into_iter().flat_map(|a| [a.bundle.to_lowercase(), a.name.to_lowercase()]).filter(|s| !s.is_empty()).collect())
+    let mut all: HashSet<String> = crate::mac::running_apps()?.into_iter().flat_map(|a| [a.bundle.to_lowercase(), a.name.to_lowercase()]).collect();
+    let paths: HashSet<PathBuf> = crate::mac::processes().into_iter().flat_map(|p| p.path.ancestors().filter(|a| a.extension().is_some_and(|x| x == "app")).map(Path::to_path_buf).collect::<Vec<_>>()).collect();
+    for a in paths {
+        all.insert(crate::util::stem(&a).to_lowercase());
+        all.extend(crate::util::plist(&a.join("Contents/Info.plist")).map(|i| crate::util::pstr(&i, "CFBundleIdentifier").to_lowercase()));
+    }
+    all.remove("");
+    Some(all)
 }
 
 #[cfg(target_os = "macos")]
