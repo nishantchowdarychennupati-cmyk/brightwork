@@ -26,6 +26,29 @@ echo "--- every scan on this Mac, removing nothing"
 check() { limit 300 "$app" --check --online | tee "$out/check.txt"; }
 must "every scan comes back and the self-test passes" check
 
+echo "--- the first start, the way a person does it: from a browser, without any permission"
+running() { pgrep -x Brightwork > /dev/null; }
+xattr -r -w com.apple.quarantine "0083;$(printf '%x' "$(date +%s)");Safari;$(uuidgen)" /Applications/Brightwork.app
+open /Applications/Brightwork.app
+sleep 8
+picture first-1-blocked
+running && echo "macOS did not block it" || echo "macOS blocked it, as expected"
+killall Brightwork CoreServicesUIAgent 2>/dev/null
+sleep 1
+# The line from the instructions.
+must "the line from the instructions works" xattr -dr com.apple.quarantine /Applications/Brightwork.app
+open /Applications/Brightwork.app
+sleep 10
+picture first-2-welcome
+must "it opens after that" running
+osascript -e 'tell application "System Events" to keystroke "," using command down'
+sleep 4
+picture first-3-settings
+osascript -e 'tell application "System Events" to keystroke "2" using command down'
+sleep 1
+osascript -e 'tell application "Brightwork" to quit' || killall Brightwork
+sleep 3
+
 echo "--- the tour through the app, on a fake Mac"
 cargo build -q --locked -p brightwork-engine --example serve
 root=$(target/debug/examples/serve build)
