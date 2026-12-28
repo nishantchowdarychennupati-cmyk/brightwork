@@ -19,11 +19,17 @@ const errors = [];
 p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
 p.on('pageerror', (e) => errors.push(e.stack || e.message));
 
-const main = p.locator('main');
+const main = p.locator('main, #under');
 const b = (n) => main.getByRole('button', { name: n, exact: true });
 const tab = (n) => p.getByRole('tab', { name: n, exact: true }).click();
 const nav = (n) => p.locator('#side').getByRole('button', { name: n }).click();
 const sheet = (n) => p.locator('dialog').getByRole('button', { name: n, exact: true });
+/** The bar with the buttons spans the page, from the sidebar to the right edge and down to the bottom, and nothing sticks out. */
+const barFits = async () => assert.equal(await p.evaluate(() => {
+  const r = (q) => document.querySelector(q).getBoundingClientRect(), f = r('.foot'), m = r('main'), s = r('#side');
+  const out = [...document.querySelectorAll('.foot > *')].filter((e) => { const x = e.getBoundingClientRect(); return x.left < f.left || x.right > f.right; });
+  return [f.left === s.right, f.right === innerWidth, f.bottom === innerHeight, m.bottom === f.top, s.bottom === innerHeight, out.length].join();
+}), 'true,true,true,true,true,0');
 const shot = async (n) => { if (out) { await p.waitForTimeout(250); await p.screenshot({ path: join(out, `${n}.png`) }); } };
 
 try {
@@ -37,7 +43,7 @@ try {
   await main.getByText('Step 6 of 6').waitFor({ timeout: 30000 }); await main.getByText('No known malware').waitFor(); await shot('02a-running');
   await b('Look through it').waitFor({ timeout: 30000 }); await shot('02-checkup');
 
-  await nav('Cleanup'); await main.getByText('App caches').first().waitFor(); await shot('03-cleanup');
+  await nav('Cleanup'); await main.getByText('App caches').first().waitFor(); await shot('03-cleanup'); await barFits();
   await main.getByRole('button', { name: /^Developer files/ }).click(); await main.getByText('JetBrains editors').waitFor(); await main.getByText('Homebrew downloads').click(); await shot('04-developer');
   await b('Clean').click(); await p.locator('dialog').getByText('You can undo that for').waitFor(); await shot('05-sheet');
   await sheet('Cancel').click(); assert(has('Users/me/Library/Caches/com.acme.paint'), 'cancelling removes nothing');
@@ -61,7 +67,8 @@ try {
   await main.locator('.map').getByRole('button', { name: /^Movies/ }).click(); await main.getByText('trip.mov').first().waitFor(); await b('Home').click();
 
   await nav('Applications'); await b('List apps').or(main.getByPlaceholder('Find an app')).first().click(); await main.getByText('Notes Pro').first().waitFor(); await shot('12-apps');
-  await main.getByLabel('Choose Paint', { exact: true }).check(); await b('Continue').click(); await b('Uninstall').waitFor(); await shot('13-uninstall');
+  await main.getByLabel('Choose Paint', { exact: true }).check(); await b('Continue').click(); await b('Uninstall').waitFor(); await shot('13-uninstall'); await barFits();
+  await p.setViewportSize({ width: 900, height: 600 }); await barFits(); await p.setViewportSize({ width: 1180, height: 780 });
   // An open review must not take the tabs away from other pages, and it is still there afterwards.
   await nav('Protection'); await p.getByRole('tab', { name: 'Startup items' }).waitFor(); await nav('Applications'); await b('Uninstall').waitFor();
   await b('Uninstall').click(); await sheet('Uninstall').click(); await p.locator('#bar').getByText('moved to the Trash').waitFor(); assert(!has('Applications/Paint.app') && has('Applications/Paint Beta.app'));

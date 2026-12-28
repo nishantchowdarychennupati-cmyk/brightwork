@@ -30,7 +30,7 @@ export function go(page, tab) {
   render();
   main.scrollTop = 0;
 }
-const main = document.getElementById('main'), side = document.getElementById('side');
+const main = document.getElementById('main'), side = document.getElementById('side'), under = document.getElementById('under');
 
 function badge(id) {
   const D = S.data;
@@ -65,6 +65,8 @@ onPaint(() => {
     ...(tabs.length > 1 && !reviewing ? [h('div', { class: 'tabs', role: 'tablist' }, tabs.map(([id, t]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(id === now[0]), onclick: () => go(S.page, id) }, t)))] : []),
     ...(S.test && !S.test.ok ? [h('div', { class: 'note bad' }, h('p', { class: 'grow' }, `Nothing can be removed right now. Brightwork tests itself at every start, and this check failed: ${S.test.checks.find((c) => !c.ok).name}.`), btn('Show', () => { S.open.add('selftest'); go('settings'); }, 'small'))] : []),
     ...[view].flat(9).filter(Boolean));
+  // The bar with the buttons stays below the page, outside of what scrolls.
+  under.replaceChildren(...main.querySelectorAll('.foot'));
   main.scrollTop = y;
   // The page was drawn anew; put the keyboard back where it was.
   if (inMain && held) { const el = main.querySelector(`[aria-label="${CSS.escape(held)}"]`); if (el) el.focus({ preventScroll: true }); }
