@@ -1,8 +1,11 @@
 # Tests and builds Brightwork on a real Mac and puts the DMG on the branch "downloads".
-# It starts by hand (Actions, "Build on a Mac", "Run workflow"), and once by itself when the repository becomes public.
-# While it is private, Macs use up GitHub's free minutes quickly.
+# It starts with every change while the repository is public, because Macs are free there. In a private repository they
+# use up the free minutes quickly, so there it only starts by hand (Actions, "Build on a Mac", "Run workflow").
 name: Build on a Mac
 on:
+  push:
+    branches: [main]
+    paths: ["engine/**", "app/**", "ui/**", "tests/**", "scripts/**", "docs/credits.md", "Cargo.*", ".github/workflows/build.yml"]
   workflow_dispatch:
   public:
 permissions:
@@ -15,6 +18,7 @@ defaults:
     shell: bash
 jobs:
   mac:
+    if: github.event_name == 'workflow_dispatch' || !github.event.repository.private
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
@@ -25,25 +29,32 @@ jobs:
           path: |
             ~/.cargo/registry
             target
-          key: mac-${{ hashFiles('Cargo.lock') }}
+          key: mac-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: mac-${{ hashFiles('Cargo.lock') }}-
+      # The steps go on after a failed test, so that one run shows everything that is wrong. Only a run without any
+      # failure replaces the download.
       - name: Test the engine on a fake Mac
         run: cargo test --locked -p brightwork-engine --lib --test fake_mac
       - name: Test the engine on this Mac
+        if: ${{ !cancelled() }}
         run: |
           mkdir -p report
           sw_vers; sysctl -n machdep.cpu.brand_string hw.model
           BRIGHTWORK_REAL=1 cargo test --locked -p brightwork-engine --test real_mac -- --nocapture --test-threads=1 2>&1 | tee report/real-mac-tests.txt
       - name: Build the app and the DMG
+        id: build
+        if: ${{ !cancelled() }}
         run: scripts/bundle.sh
       - name: Keep what was compiled for the next build
-        if: always() && steps.cache.outputs.cache-hit != 'true'
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: actions/cache/save@v4
         with:
           path: |
             ~/.cargo/registry
             target
-          key: mac-${{ hashFiles('Cargo.lock') }}
+          key: mac-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
       - name: Install it from the DMG and try it
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: scripts/try-on-mac.sh
       - name: Put the DMG on the branch "downloads"
         run: scripts/publish.sh downloads

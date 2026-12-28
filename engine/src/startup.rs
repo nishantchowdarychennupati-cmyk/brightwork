@@ -1,6 +1,6 @@
 //! What starts by itself, who made it, and signs that something meddled with this Mac.
 
-use crate::apps::{signature, Signature};
+use crate::apps::{checked_signature, Signature};
 use crate::files::parallel;
 use crate::remove::{quote, Item, Method};
 use crate::util::{file_name, lock, plist, pstr, run, secs, stem};
@@ -45,6 +45,9 @@ fn judge(label: &str, prog: &str, all: &str, missing: bool, sig: &Signature, scr
     }
     if Path::new(prog).components().any(|c| c.as_os_str().to_string_lossy().starts_with('.')) {
         return ("warn", "It runs from a hidden folder".into());
+    }
+    if sig.doubtful {
+        return ("warn", format!("It says {} made it, but macOS cannot confirm that", sig.signer));
     }
     if sig.signer.is_empty() && !script && !prog.contains("/Cellar/") && !prog.starts_with("/opt/homebrew") && !prog.starts_with("/usr/local/") {
         return ("warn", "Nobody signed it, so macOS cannot say who made it".into());
@@ -98,7 +101,7 @@ impl Engine {
             }
         }
         // Reading a signature takes a moment, so several are read at once.
-        let sigs = parallel(jobs.len(), 6, |i| if self.ctx.fake || !Path::new(&jobs[i].prog).exists() { Signature::default() } else { signature(Path::new(&jobs[i].prog)) });
+        let sigs = parallel(jobs.len(), 6, |i| if self.ctx.fake || !Path::new(&jobs[i].prog).exists() { Signature::default() } else { checked_signature(Path::new(&jobs[i].prog)) });
         let mut out: Vec<Value> = jobs
             .iter()
             .zip(sigs)
@@ -241,5 +244,6 @@ mod tests {
         assert_eq!(j("com.x", "/Library/x", "", true, &s), "warn");
         assert_eq!(j("com.x", "/Users/me/.hidden/x", "", false, &s), "warn");
         assert_eq!(j("com.x", "/Library/x", "", false, &Signature::default()), "warn");
+        assert_eq!(j("com.acme.x", "/Library/x", "", false, &Signature { doubtful: true, ..s.clone() }), "warn");
     }
 }

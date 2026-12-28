@@ -186,8 +186,15 @@ fn a_real_clean_can_be_undone_and_then_frees_what_it_promised() {
 fn macos_answers_about_apps_signatures_icons_and_itself() {
     let Some(e) = real() else { return };
     assert!(mac::running_apps().unwrap().iter().any(|a| a.bundle == "com.apple.finder"), "Finder is running");
-    let s = brightwork_engine::apps::signature(&PathBuf::from("/System/Applications/Calculator.app"));
-    assert!(s.apple, "Apple signs its own apps");
+    use brightwork_engine::apps::checked_signature;
+    for p in ["/bin/sleep", "/System/Applications/Calculator.app"] {
+        let s = checked_signature(&PathBuf::from(p));
+        println!("{p}: {s:?}");
+        assert!(s.apple && !s.doubtful, "Apple made {p}: {s:?}");
+    }
+    // This test program carries only the linker's own signature.
+    let me = checked_signature(&std::env::current_exe().unwrap());
+    assert!(!me.apple && me.signer.is_empty(), "{me:?}");
     let png = mac::icon(&PathBuf::from("/System/Applications/Calculator.app"), 64.0).unwrap();
     assert!(png.starts_with(b"\x89PNG") && png.len() > 1000);
     let v = ok(&e, "live", json!([]));
@@ -210,7 +217,8 @@ fn apples_malware_rules_work() {
     let Some(e) = real() else { return };
     let v = ok(&e, "malware", json!([false]));
     println!("malware: {} rules, {} unused, {} files, version {}, hits {}", v["rules"], v["unused"], v["checked"], v["version"], v["items"]);
-    assert!(v["rules"].as_u64().unwrap() > 100, "{v}");
+    println!("{}", ok(&e, "security", json!([])));
+    assert!(v["rules"].as_u64().unwrap() > 100 && v["version"].as_i64().unwrap() > 1000, "{v}");
     assert!(v["unused"].as_u64().unwrap() * 10 < v["rules"].as_u64().unwrap(), "most rules are used");
     assert_eq!(v["items"], json!([]), "a clean Mac is called clean");
 }

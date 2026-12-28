@@ -249,13 +249,7 @@ impl Engine {
         add("Security updates", auto, "macOS installs security updates by itself.", "Security updates are not installed by themselves.", "x-apple.systempreferences:com.apple.Software-Update-Settings.extension".into());
         let ssh = if self.ctx.fake { None } else { Some(!run("/bin/launchctl", &["print", "system/com.openssh.sshd"], secs(8)).is_ok_and(|o| o.ok())) };
         add("Remote login", ssh, "Nobody can log in to this Mac over the network.", "Other computers can log in to this Mac over the network.", "x-apple.systempreferences:com.apple.Sharing-Settings.extension".into());
-        let x = ["/private/var/protected/xprotect/XProtect.bundle", "/Library/Apple/System/Library/CoreServices/XProtect.bundle"]
-            .iter()
-            .filter_map(|b| {
-                let d = self.ctx.sys(b).join("Contents/Resources");
-                Some((plist(&d.join("XProtect.meta.plist"))?.get("Version")?.as_signed_integer()?, crate::attrs::one(&d.join("XProtect.yara")).ok()?.modified))
-            })
-            .max();
+        let x = crate::malware::BUNDLES.iter().filter_map(|b| crate::malware::rule_book(&self.ctx.sys(b))).max_by_key(|x| x.0).map(|x| (x.0, x.1));
         out.push(match x {
             Some((v, when)) => {
                 json!({ "title": "Malware rules", "state": if now() - when > 90 * DAY { "warn" } else { "ok" }, "text": format!("Apple's rules on this Mac are version {v}. The last update came {}.", days_ago(when)), "open": "" })

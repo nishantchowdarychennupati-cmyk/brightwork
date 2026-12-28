@@ -589,9 +589,23 @@ pub struct Signature {
     pub team: String,
     /// Who signed it, in words. Empty when nobody did.
     pub signer: String,
+    /// macOS confirmed that Apple made it. Only looked up for programs that start by themselves.
     pub apple: bool,
+    /// It names a signer, but macOS did not confirm the signature.
+    pub doubtful: bool,
     #[serde(skip)]
     pub groups: Vec<String>,
+}
+/// Does macOS confirm that a program meets a requirement? The names in a signature can be made up, this cannot.
+pub fn meets(p: &Path, requirement: &str) -> bool {
+    run("/usr/bin/codesign", &["--verify", "--ignore-resources", &format!("-R={requirement}"), &p.to_string_lossy()], secs(30)).is_ok_and(|o| o.ok())
+}
+/// The signature of a program, and whether to believe it.
+pub fn checked_signature(p: &Path) -> Signature {
+    let mut s = signature(p);
+    s.apple = meets(p, "anchor apple");
+    s.doubtful = !s.apple && !s.signer.is_empty() && !meets(p, "anchor apple generic");
+    s
 }
 pub fn signature(p: &Path) -> Signature {
     let path = p.to_string_lossy();
@@ -603,9 +617,12 @@ fn parse_signature(text: &str, entitlements: &[u8]) -> Signature {
     let who = field("Authority=");
     let team = field("TeamIdentifier=");
     let ent = plist::Value::from_reader_xml(entitlements).ok().and_then(|v| v.into_dictionary());
+    let kinds = ["Developer ID Application: ", "Developer ID Installer: ", "Apple Development: ", "Apple Distribution: ", "Mac Developer: ", "3rd Party Mac Developer Application: "];
+    let name = kinds.iter().find_map(|k| who.strip_prefix(k)).unwrap_or(&who);
     Signature {
-        apple: who == "Software Signing" || who.starts_with("Apple "),
-        signer: who.strip_prefix("Developer ID Application: ").or(who.strip_prefix("Developer ID Installer: ")).unwrap_or(&who).rsplit_once(" (").map(|(a, _)| a.to_string()).unwrap_or(who.clone()),
+        apple: false,
+        doubtful: false,
+        signer: if who == "Apple Mac OS Application Signing" { "App Store".into() } else { name.rsplit_once(" (").map(|(a, _)| a).unwrap_or(name).to_string() },
         team: if team == "not set" { String::new() } else { team },
         groups: ent.and_then(|d| d.get("com.apple.security.application-groups").and_then(|v| v.as_array().cloned())).into_iter().flatten().filter_map(|v| v.into_string()).collect(),
     }
@@ -628,6 +645,9 @@ mod tests {
         let s = parse_signature("Identifier=com.x\nAuthority=Developer ID Application: Acme, Inc. (ABCDE12345)\nAuthority=Developer ID Certification Authority\nTeamIdentifier=ABCDE12345\n",
             br#"<?xml version="1.0"?><plist version="1.0"><dict><key>com.apple.security.application-groups</key><array><string>ABCDE12345.shared</string></array></dict></plist>"#);
         assert_eq!((s.signer.as_str(), s.team.as_str(), s.groups.len(), s.apple), ("Acme, Inc.", "ABCDE12345", 1, false));
-        assert!(parse_signature("Authority=Software Signing\nTeamIdentifier=not set\n", b"").apple);
+        // Whether it really is Apple's is for macOS to say, not for the name.
+        assert!(!parse_signature("Authority=Software Signing\nTeamIdentifier=not set\n", b"").apple);
+        assert_eq!(parse_signature("Authority=Apple Development: Jo Doe (ABCDE12345)\n", b"").signer, "Jo Doe");
+        assert_eq!(parse_signature("Authority=Apple Mac OS Application Signing\nTeamIdentifier=ABCDE12345\n", b"").signer, "App Store");
     }
 }
