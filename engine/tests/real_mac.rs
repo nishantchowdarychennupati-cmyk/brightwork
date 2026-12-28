@@ -286,6 +286,19 @@ fn a_real_app_goes_completely_and_comes_back() {
     println!("back: {b}");
     assert!(app.exists() && prefs.exists(), "{b}");
     assert!(sh("codesign --verify --strict /Applications/Rectangle.app && echo intact") == "intact", "the app is still in one piece");
+
+    // Once more, as if it came from the App Store: such apps belong to the system, and coming back takes the password.
+    sh("sudo -n security authorizationdb write system.privilege.admin allow");
+    if sh("perl -e 'alarm 15; exec @ARGV' osascript -e 'do shell script \"id -u\" with administrator privileges'") == "0" {
+        let id = find()["id"].as_u64().unwrap();
+        run(&e, vec![id], "Store test");
+        let h = ok(&e, "history", json!([]));
+        let at = h["items"][0]["items"][0]["trash"].as_str().unwrap().to_string();
+        sh(&format!("sudo -n chown -R root:wheel '{at}'"));
+        println!("back with the password: {}", ok(&e, "putBack", json!([h["items"][0]["id"]])));
+        assert!(app.exists());
+        sh("sudo -n rm -rf /Applications/Rectangle.app");
+    }
 }
 
 /// The way with an administrator's password. Nobody can type one here, so the build machine is told to allow it without

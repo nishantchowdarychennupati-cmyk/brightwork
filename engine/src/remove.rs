@@ -691,6 +691,12 @@ impl Engine {
                             }
                         }
                     }
+                    // An app from the App Store belongs to the system, in the Trash too.
+                    Err(e) if e == DENIED => {
+                        script += &format!("/bin/mv -n -- {} {}\n", quote(&at.to_string_lossy()), quote(&from.to_string_lossy()));
+                        asked.push(n);
+                        continue;
+                    }
                     Err(e) => {
                         why = Some(e);
                         continue;
@@ -728,7 +734,8 @@ impl Engine {
     /// The history is a plain file that any program could edit, so its entries are not trusted: only something that
     /// lies directly in a Trash folder goes back, and only to a place Brightwork could have taken it from.
     fn can_put(&self, from: &Path, at: &Path) -> Result<bool, String> {
-        let in_trash = at.parent().is_some_and(|d| d == self.ctx.home(".Trash") || (d.parent().map(file_name).as_deref() == Some(".Trashes") && d.starts_with(self.ctx.sys("/Volumes"))));
+        // Files that live in iCloud have a Trash of their own, inside the folder of iCloud Drive.
+        let in_trash = at.parent().is_some_and(|d| (file_name(d) == ".Trash" && d.starts_with(&self.ctx.home) && !at.components().any(|c| c.as_os_str() == "..")) || (d.parent().map(file_name).as_deref() == Some(".Trashes") && d.starts_with(self.ctx.sys("/Volumes"))));
         if !in_trash || at.symlink_metadata().is_err() {
             return Err("It is no longer in the Trash".into());
         }
@@ -751,7 +758,13 @@ impl Engine {
     }
 }
 
+const DENIED: &str = "macOS did not allow it";
 fn put_one(from: &Path, at: &Path) -> Result<(), String> {
-    fs::create_dir_all(from.parent().unwrap_or(from)).map_err(|e| e.to_string())?;
-    fs::rename(at, from).map_err(|e| if e.raw_os_error() == Some(libc::EXDEV) { "It is on another disk. Move it back in Finder".into() } else { e.to_string() })
+    let say = |e: std::io::Error| match e.raw_os_error() {
+        Some(libc::EXDEV) => "It is on another disk. Move it back in Finder".into(),
+        Some(libc::EACCES | libc::EPERM) => DENIED.into(),
+        _ => e.to_string(),
+    };
+    fs::create_dir_all(from.parent().unwrap_or(from)).map_err(say)?;
+    fs::rename(at, from).map_err(say)
 }

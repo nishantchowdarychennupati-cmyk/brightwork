@@ -302,6 +302,17 @@ fn the_self_test_passes_leaves_nothing_behind_and_guards_every_removal() {
 }
 
 #[test]
+fn files_come_back_from_the_trash_of_icloud_too() {
+    let (m, e) = start("icloud");
+    let at = m.put("Users/me/Library/Mobile Documents/com~apple~CloudDocs/.Trash/letter.pages", b"dear");
+    let from = m.home("Documents/letter.pages");
+    let item = json!({ "name": "letter.pages", "path": "~/Documents/letter.pages", "from": from, "size": 4, "method": "trash", "trash": at });
+    m.put("Users/me/Library/Application Support/Brightwork/history.json", json!([{ "id": "7-7", "time": 1, "title": "x", "freed": 0, "trashed": 4, "count": 1, "items": [item] }]).to_string().as_bytes());
+    assert_eq!(ok(&e, "putBack", json!(["7-7"]))["back"], 1);
+    assert_eq!(fs::read(from).unwrap(), b"dear");
+}
+
+#[test]
 fn a_changed_history_cannot_place_files_anywhere() {
     let (m, e) = start("forged");
     m.put("Users/me/.Trash/evil.plist", b"x");
