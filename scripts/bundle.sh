@@ -25,4 +25,5 @@ ln -s /Applications dist/stage/Applications
 cp scripts/dmg-readme.txt "dist/stage/If macOS will not open it.txt"
 hdiutil create -quiet -volname Brightwork -srcfolder dist/stage -ov -format ULFO dist/Brightwork.dmg
 hdiutil verify -quiet dist/Brightwork.dmg
+ditto -c -k --keepParent "$app" dist/Brightwork.zip
 ls -lh dist/Brightwork.dmg "$app/Contents/MacOS/Brightwork"
