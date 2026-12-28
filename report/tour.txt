@@ -1,0 +1,15 @@
+tour: welcome
+tour: checkup
+tour: cleanup and undo
+tour: make room
+tour: duplicates
+tour: similar pictures
+tour: space map
+tour: uninstall and put back
+tour: protection
+tour: speed
+tour: settings
+tour: a click in the window
+tour: menu bar
+tour: an app in the Trash
+tour: every step worked

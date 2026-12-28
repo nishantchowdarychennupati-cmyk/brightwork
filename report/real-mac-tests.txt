@@ -1,0 +1,96 @@
+   Compiling brightwork-engine v3.0.0 (/Users/runner/work/brightwork/brightwork/engine)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.49s
+     Running tests/real_mac.rs (target/debug/build/brightwork-engine/bb4b0e3a5f86c84d/out/real_mac-bb4b0e3a5f86c84d)
+
+running 13 tests
+test a_file_in_use_stays ... ok
+test a_real_app_goes_completely_and_comes_back ... [32m==>[0m [1mInstalling Cask [32mrectangle[39m[0m
+[34m==>[0m [1mMoving App 'Rectangle.app' to '/Applications/Rectangle.app'[0m
+🍺  rectangle was successfully installed!
+open: true
+while open: 0 can go, kept [{"id":16,"name":"Rectangle","path":"/Applications/Rectangle.app","quit":"com.knollsoft.Rectangle","reason":"Its app is open. Quit it first"}]
+quit: Ok(Bool(true))
+{"bundle":"com.knollsoft.Rectangle","cask":"rectangle","file":"/Applications/Rectangle.app","from":"Homebrew","id":39,"name":"Rectangle","note":"","open":false,"path":"/Applications/Rectangle.app","size":null,"uninstaller":null,"used":1798445210,"version":"2.0.5"}
+sizes: [[24,555593728],[25,791912448],[26,395784192],[27,221184],[28,217088],[29,217088],[30,217088],[31,225280],[32,1004560384],[33,282624],[34,446464],[35,442368],[36,442368],[37,442368],[38,446464],[39,11530240],[40,4561776640],[41,4608204800],[42,4612538368],[43,4624314368],[44,4736249856],[45,4751458304],[46,4757811200]]
+made by "Ryan Hanson"
+  [x] "~/Library/Caches/com.knollsoft.Rectangle" ("Named after the app's identifier", 3)
+  [x] "~/Library/Preferences/com.knollsoft.Rectangle.plist" ("Named after the app's identifier", 3)
+  [x] "/private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/C/com.knollsoft.Rectangle" ("Named after the app's identifier", 3)
+  [x] "/opt/homebrew/Caskroom/rectangle" ("Homebrew's record of this app", 3)
+kept [] failed []
+back: {"back":4,"problem":null}
+back with the password: {"back":1,"problem":null}
+ok
+test a_real_clean_can_be_undone_and_then_frees_what_it_promised ...      647135232  "App caches"
+     400007168    [x] "Big" ("test.brightwork.big")
+     186032128    [ ] "bazel" ("bazel")
+      60350464    [ ] "bazelisk" ("bazelisk")
+        446464    [ ] "Animoji" ("animoji")
+        196608    [ ] "softwareupdate" ("softwareupdate")
+        102400    [ ] "carthage" ("carthage")
+        299008  "Logs and reports"
+        290816    [x] "App logs" ("logs")
+          8192    [x] "Crash reports" ("crashes")
+      59973632  "macOS leftovers"
+      41693184    [x] "Help pages" ("help")
+       6377472    [x] "Wallpaper previews" ("wallpaper-cache")
+       6311936    [x] "Photo analysis leftovers" ("media-analysis")
+       5591040    [x] "Music, TV and Podcasts artwork" ("apple-media")
+     467042304  "Media and downloads"
+     467042304    [ ] "Downloaded aerial wallpapers" ("aerials")
+     301768704  "Developer files"
+     204787712    [ ] "Rust packages" ("cargo")
+      62513152    [ ] "Homebrew downloads" ("homebrew")
+      28487680    [ ] "Other command-line tools" ("tools")
+       3784704    [ ] "Android Studio" ("android")
+       2191360    [ ] "Python packages" ("pip")
+          4096    [ ] "npm" ("npm")
+plan: 9 items, 412725248 bytes; kept ["\"CoreSimulator\": \"A program is using it right now\"", "\"hca.log\": \"A program is using it right now\"", "\"com.apple.helpd\": \"A program is using it right now\"", "\"com.apple.AppleMediaServices\": \"A program is using it right now\""]
+failed: []
+undone: {"back":11,"lost":0,"problem":null}
+promised 412725248 and the disk gained 412233728
+ok
+test a_startup_item_can_be_switched_off_on_and_removed ... {"always":true,"app":null,"command":"/bin/sleep 3000","file":"/Users/runner/Library/LaunchAgents/test.brightwork.agent.plist","id":1,"kind":"you","label":"test.brightwork.agent","level":"ok","name":"Agent","on":true,"path":"~/Library/LaunchAgents/test.brightwork.agent.plist","program":"/bin/sleep","running":null,"signer":"Apple","why":""}
+ok
+test a_system_file_goes_and_comes_back_as_it_was ... {"admin":{"bytes":4096,"count":1}}
+{"after":100500471808,"batch":"1798445287-1885806565261315","before":100500520960,"cleared":0,"done":[1],"failed":[],"merged":0,"other":0,"stopped":false,"trashed":4096,"undo":null}
+back: {"back":1,"problem":null}
+ok
+test apples_malware_rules_work ... malware: 333 rules, 0 unused, 85 files, version 5287, hits []
+[{"open":"x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?FileVault","state":"warn","text":"FileVault is off. Whoever has this Mac can read your files.","title":"Disk encryption"},{"open":"x-apple.systempreferences:com.apple.Network-Settings.extension?Firewall","state":"warn","text":"The firewall is off. Turn it on if you use public Wi-Fi.","title":"Firewall"},{"open":"x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension","state":"ok","text":"Gatekeeper checks new apps before they open.","title":"App check"},{"open":"","state":"warn","text":"System Integrity Protection is off. Turn it on again in Recovery.","title":"System protection"},{"open":"x-apple.systempreferences:com.apple.Lock-Screen-Settings.extension","state":"ok","text":"Your Mac asks for the password after the screen turns off.","title":"Screen lock"},{"open":"x-apple.systempreferences:com.apple.Software-Update-Settings.extension","state":"warn","text":"Security updates are not installed by themselves.","title":"Security updates"},{"open":"x-apple.systempreferences:com.apple.Sharing-Settings.extension","state":"warn","text":"Other computers can log in to this Mac over the network.","title":"Remote login"},{"open":"","state":"ok","text":"Apple's rules on this Mac are version 5287. The last update came 13 days ago.","title":"Malware rules"}]
+ok
+test damaged_pictures_are_skipped ... "text.heic": false
+"link.jpg": false
+"head only.png": false
+"empty.jpg": false
+"noise.jpeg": false
+"folder.png": false
+"cut.png": true
+ok
+test login_items_can_be_read ... Ok(Array [])
+ok
+test macos_answers_about_apps_signatures_icons_and_itself ... /bin/sleep: Signature { team: "", signer: "macOS Software Signing", apple: true, doubtful: false, groups: [] }
+/System/Applications/Calculator.app: Signature { team: "", signer: "macOS Software Signing", apple: true, doubtful: false, groups: [] }
+live: {"battery":null,"cpu":null,"disk":{"free":100496646144,"more":1206595973,"total":343073095680},"mem":{"apps":3391307776,"compressed":343769088,"files":2406547456,"pressure":"normal","swap":0,"system":1290420224,"total":7516192768,"used":5025497088},"thermal":0,"uptime":247}
+health: {"battery":null,"disk":{"model":null,"verdict":null,"wear":null},"system":{"build":"25G342","chip":"Apple M1 (Virtual)","macos":"26.7.3","memory":7516192768,"model":"Apple Virtual Machine 1"}}
+ok
+test merging_keeps_both_files_and_frees_one ... Entry { name: "first.bin", kind: File, dev: 16777227, ino: 3126534, links: 1, logical: 30000000, alloc: 30003200, private: 0, shares: true, clone: 3126534, clones: 2, created: 1798445308, modified: 1798445308, accessed: 1798445318, dataless: false }
+Entry { name: "second.bin", kind: File, dev: 16777227, ino: 3126675, links: 1, logical: 30000000, alloc: 30003200, private: 0, shares: true, clone: 3126534, clones: 2, created: 1577840460, modified: 1577840460, accessed: 1577840460, dataless: false }
+ok
+test pictures_are_read_by_macos_itself ... /Users/runner/Pictures/Brightwork test pictures/a.png
+  /Users/runner/Pictures/Brightwork test pictures/big.heic
+/Users/runner/Pictures/Brightwork test pictures/a.png
+  /Users/runner/Pictures/Brightwork test pictures/small.jpg
+total 64
+-rw-r--r--  1 runner  staff  14291 Dec 28 08:08 big.heic
+-rw-r--r--  1 runner  staff  15637 Dec 28 08:08 small.jpg
+IOServiceMatchingfailed for: AppleM2ScalerParavirtDriver
+ok
+test sizes_match_du_and_shared_storage_counts_as_shared ... measured 10129408 and du says 10129408; removing it frees 5128192
+clone: Entry { name: "clone.bin", kind: File, dev: 16777227, ino: 3126741, links: 1, logical: 5000000, alloc: 5001216, private: 0, shares: true, clone: 3126737, clones: 2, created: 1798445334, modified: 1798445334, accessed: 1798445334, dataless: false }
+ok
+test to_the_trash_and_back ... now at /Users/runner/.Trash/Brightwork test trash
+ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 154.29s
+
