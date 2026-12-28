@@ -72,7 +72,7 @@ const seen = new IntersectionObserver((list) => {
   }
 }, { rootMargin: '200px' });
 export function face(file, name, large) {
-  const el = h('span', { class: `face ${large ? 'large' : ''}`, 'data-file': file || '', 'data-kind': 'icon', 'aria-hidden': 'true' }, (name || '?').trim()[0].toUpperCase());
+  const el = h('span', { class: `face ${large ? 'large' : ''}`, 'data-file': file || '', 'data-kind': 'icon', 'aria-hidden': 'true' }, ([...(name || '').trim()][0] || '?').toUpperCase());
   if (file) seen.observe(el);
   return el;
 }

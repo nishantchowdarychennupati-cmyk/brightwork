@@ -75,6 +75,8 @@ try {
   await tab('Health'); await main.getByText('of the charge it could hold').waitFor(); await shot('21-health'); await tab('Fixes'); await main.getByText('Thumbnails are blank').waitFor(); await shot('22-fixes');
   await nav('History'); await main.getByText('What you removed').waitFor(); await main.locator('.chart').hover(); await shot('23-history');
   await main.getByRole('button', { name: /Put back everything from Uninstalled Paint/ }).click(); await p.locator('#bar').getByText('put back').waitFor(); assert(has('Applications/Paint.app'));
+  // A page that fails says so and offers a way out, instead of staying empty.
+  await p.evaluate(() => { window.brightwork.S.data.history = { items: 5 }; window.brightwork.render(); }); await main.getByText('This page could not be shown').waitFor(); await b('Start over').click(); await main.getByText('What you removed').waitFor();
   await nav('Settings'); await main.getByText('Self-test: 8 of 8 checks passed').click(); await main.getByText('Leaves important places alone').waitFor(); await b('Copy report').click(); await b('5 min').click(); await shot('24-settings');
   await p.setViewportSize({ width: 320, height: 480 }); await p.goto(`http://127.0.0.1:${port}/menu.html`); await p.getByText('Processor').waitFor(); await p.waitForTimeout(2500); await shot('25-menu');
   assert.deepEqual(errors, []);

@@ -1,4 +1,4 @@
-import { S, h, onPaint, render, call, app, size, btn, progress, level, onEvent, heard, clearFoot } from './lib.js';
+import { S, h, onPaint, render, call, app, size, btn, empty, progress, level, onEvent, heard, clearFoot } from './lib.js';
 import { emblem } from './art.js';
 import { checkup } from './checkup.js';
 import { found, room } from './cleanup.js';
@@ -59,7 +59,8 @@ onPaint(() => {
   shown = at;
   clearFoot();
   const first = S.settings.welcomed === false && S.page === 'checkup';
-  const view = first ? welcome() : now[2]();
+  let view;
+  try { view = first ? welcome() : now[2](); } catch (e) { clearFoot(); view = empty('This page could not be shown', `${e.message}. Nothing was changed.`, btn('Start over', () => { for (const k of Object.keys(S.data)) delete S.data[k]; S.review = null; render(); }, 'go')); }
   main.replaceChildren(h('div', { class: 'drag', 'data-tauri-drag-region': true }),
     ...(tabs.length > 1 && !reviewing ? [h('div', { class: 'tabs', role: 'tablist' }, tabs.map(([id, t]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(id === now[0]), onclick: () => go(S.page, id) }, t)))] : []),
     ...(S.test && !S.test.ok ? [h('div', { class: 'note bad' }, h('p', { class: 'grow' }, `Nothing can be removed right now. Brightwork tests itself at every start, and this check failed: ${S.test.checks.find((c) => !c.ok).name}.`), btn('Show', () => { S.open.add('selftest'); go('settings'); }, 'small'))] : []),
