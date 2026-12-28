@@ -288,6 +288,36 @@ fn a_real_app_goes_completely_and_comes_back() {
     assert!(sh("codesign --verify --strict /Applications/Rectangle.app && echo intact") == "intact", "the app is still in one piece");
 }
 
+/// The way with an administrator's password. Nobody can type one here, so the build machine is told to allow it without
+/// asking. Everything after that is the real way.
+#[test]
+fn a_system_file_goes_and_comes_back_as_it_was() {
+    use std::os::unix::fs::MetadataExt;
+    let Some(e) = real() else { return };
+    sh("sudo -n security authorizationdb write system.privilege.admin allow");
+    let id = sh("perl -e 'alarm 15; exec @ARGV' osascript -e 'do shell script \"id -u\" with administrator privileges'");
+    if id != "0" {
+        println!("this machine asks for a password ({id}), so there is nothing to test");
+        return;
+    }
+    let p = PathBuf::from("/Library/PreferencePanes/BrightworkTest.prefPane");
+    sh("sudo -n mkdir -p /Library/PreferencePanes/BrightworkTest.prefPane/Contents; echo '<plist version=\"1.0\"><dict><key>CFBundleIdentifier</key><string>test.brightwork.pane</string></dict></plist>' | sudo -n tee /Library/PreferencePanes/BrightworkTest.prefPane/Contents/Info.plist; sudo -n chown -R root:wheel /Library/PreferencePanes/BrightworkTest.prefPane");
+    let v = ok(&e, "extensions", json!([]));
+    let i = arr(&v).iter().find(|i| i["name"] == "BrightworkTest").expect("the plug-in is listed").clone();
+    assert_eq!(i["admin"], true, "{i}");
+    let (plan, r) = run(&e, vec![i["id"].as_u64().unwrap()], "System test");
+    println!("{}\n{r}", plan["by"]);
+    assert_eq!((plan["by"]["admin"]["count"].clone(), r["failed"].clone(), p.exists()), (json!(1), json!([]), false));
+    let h = ok(&e, "history", json!([]));
+    let at = PathBuf::from(h["items"][0]["items"][0]["trash"].as_str().unwrap());
+    // In the Trash it is yours, so that it can be emptied without the password.
+    assert_eq!(fs::metadata(at.join("Contents/Info.plist")).unwrap().uid(), unsafe { libc::getuid() });
+    println!("back: {}", ok(&e, "putBack", json!([h["items"][0]["id"]])));
+    assert!(p.join("Contents/Info.plist").exists() && !at.exists());
+    assert_eq!((fs::metadata(&p).unwrap().uid(), fs::metadata(&p).unwrap().gid()), (0, 0), "it belongs to the system again");
+    sh("sudo -n rm -rf /Library/PreferencePanes/BrightworkTest.prefPane");
+}
+
 #[test]
 fn login_items_can_be_read() {
     let Some(e) = real() else { return };
