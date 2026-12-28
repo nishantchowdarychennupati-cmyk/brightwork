@@ -18,6 +18,9 @@ The interface can never name a file to delete. It works in three steps:
 | Copies you merge | The file stays. Its contents are stored once | Not needed: change one copy and it gets its own storage again |
 | iCloud downloads | The local copy goes, the file stays in iCloud | Open it |
 
+Undo brings back the whole clean, also what the same clean moved to the Trash. If something newer is in the way, it stays
+in the Trash and in History, and Brightwork says so.
+
 ## What never goes
 
 `engine/src/guard.rs` is the only place that decides. It refuses:
