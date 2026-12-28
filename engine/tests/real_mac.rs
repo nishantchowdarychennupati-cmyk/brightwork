@@ -284,6 +284,7 @@ fn a_real_app_goes_completely_and_comes_back() {
     let h = ok(&e, "history", json!([]));
     let b = ok(&e, "putBack", json!([h["items"][0]["id"]]));
     println!("back: {b}");
+    assert_eq!(b["problem"], Value::Null, "whatever can go can also come back");
     assert!(app.exists() && prefs.exists(), "{b}");
     assert!(sh("codesign --verify --strict /Applications/Rectangle.app && echo intact") == "intact", "the app is still in one piece");
 

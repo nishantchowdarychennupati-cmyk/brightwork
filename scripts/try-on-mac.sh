@@ -8,8 +8,10 @@ mkdir -p "$out/pictures"
 problems=()
 limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
 must() { local what=$1; shift; if "$@"; then echo "ok: $what"; else echo "PROBLEM: $what"; problems+=("$what"); fi; }
+click() { limit 90 swift tests/ui/click.swift "$1" "$2"; }
 picture() { screencapture -x "$out/pictures/$1.png" || echo "no picture of $1"; }
 
+killall TextEdit 2>/dev/null # left open by the engine's tests
 must "the disk image opens" hdiutil attach -nobrowse -quiet -mountpoint /tmp/brightwork-dmg dist/Brightwork.dmg
 ls -l /tmp/brightwork-dmg
 rm -rf /Applications/Brightwork.app
@@ -34,7 +36,9 @@ open /Applications/Brightwork.app &
 sleep 8
 picture first-1-blocked
 running && echo "macOS did not block it" || echo "macOS blocked it, as expected"
-killall Brightwork CoreServicesUIAgent 2>/dev/null
+click 512 385 # "Done"
+sleep 2
+killall Brightwork 2>/dev/null
 sleep 1
 # The line from the instructions.
 must "the line from the instructions works" xattr -dr com.apple.quarantine /Applications/Brightwork.app
@@ -82,6 +86,22 @@ sleep 3
 gone() { ! kill -0 $pid 2>/dev/null; }
 must "it quits when asked" gone
 kill $pid 2>/dev/null
+
+echo "--- a checkup of this Mac, in the window"
+echo '{"welcomed":true}' > ~/Library/Application\ Support/Brightwork/settings.json
+open -n /Applications/Brightwork.app
+sleep 8
+picture real-1-start
+click 736 475 # "Start checkup"
+sleep 75
+picture real-2-checkup
+for page in 2 5 7; do
+  limit 25 osascript -e "tell application \"System Events\" to keystroke \"$page\" using command down"
+  sleep 4
+  picture "real-page-$page"
+done
+limit 20 osascript -e 'tell application "Brightwork" to quit' || killall Brightwork
+sleep 3
 
 echo "--- a start at login, without a window"
 "$app" --hidden >> "$out/app.txt" 2>&1 &

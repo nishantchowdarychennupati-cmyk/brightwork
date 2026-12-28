@@ -312,6 +312,12 @@ impl Guard {
         Ok(real)
     }
 
+    /// The record Homebrew keeps of an app it installed. It goes and comes back with the app.
+    pub fn cask_record(&self, p: &Path) -> bool {
+        let r = p.strip_prefix(&self.ctx.root).map(parts).unwrap_or_default();
+        matches(&r, "opt/homebrew/Caskroom/*", true) || matches(&r, "usr/local/Caskroom/*", true)
+    }
+
     /// Is this a place from which an administrator could have moved something to the Trash?
     pub fn admin_place(&self, p: &Path) -> bool {
         p.parent().and_then(|d| Some((d, d.canonicalize().ok()?))).is_some_and(|(d, real)| d == real) && self.judge(p, How::Admin).is_ok()
@@ -359,12 +365,7 @@ impl Guard {
                 }
             }
             _ => {
-                // The record Homebrew keeps of an app it installed, which goes with the app.
-                let r = p.strip_prefix(&self.ctx.root).map(parts).unwrap_or_default();
-                if matches(&r, "opt/homebrew/Caskroom/*", true) || matches(&r, "usr/local/Caskroom/*", true) {
-                    return Ok(());
-                }
-                Err("It is outside your home folder".into())
+                if self.cask_record(p) { Ok(()) } else { Err("It is outside your home folder".into()) }
             }
         }
     }

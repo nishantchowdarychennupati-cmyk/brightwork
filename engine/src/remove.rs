@@ -743,7 +743,7 @@ impl Engine {
             return Err("Something else is in its old place now".into());
         }
         let plain = !from.components().any(|c| c.as_os_str() == "..");
-        if plain && (from.starts_with(&self.ctx.home) || from.starts_with(self.ctx.sys("/Applications"))) {
+        if plain && (from.starts_with(&self.ctx.home) || from.starts_with(self.ctx.sys("/Applications")) || self.guard().cask_record(from)) {
             return Ok(false);
         }
         let dir = from.parent().map(file_name).unwrap_or_default();
