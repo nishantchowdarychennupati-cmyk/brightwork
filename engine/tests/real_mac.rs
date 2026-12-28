@@ -244,6 +244,56 @@ fn a_startup_item_can_be_switched_off_on_and_removed() {
     assert!(!sh("launchctl list").contains("test.brightwork.agent"), "it no longer runs");
 }
 
+/// A real app: installed, opened once, removed with everything it left, and brought back.
+#[test]
+fn a_real_app_goes_completely_and_comes_back() {
+    let Some(e) = real() else { return };
+    println!("{}", sh("HOMEBREW_NO_AUTO_UPDATE=1 /opt/homebrew/bin/brew install --cask rectangle 2>&1 | tail -3"));
+    let app = PathBuf::from("/Applications/Rectangle.app");
+    if !app.exists() {
+        println!("Homebrew could not install the app, so there is nothing to test");
+        return;
+    }
+    let lib = PathBuf::from(std::env::var("HOME").unwrap()).join("Library");
+    let prefs = lib.join("Preferences/com.knollsoft.Rectangle.plist");
+    sh("xattr -dr com.apple.quarantine /Applications/Rectangle.app; open -g /Applications/Rectangle.app; sleep 7");
+    println!("open: {}", mac::processes().iter().any(|p| p.path.starts_with(&app)));
+    let find = || arr(&ok(&e, "apps", json!([]))).iter().find(|a| a["name"] == "Rectangle").cloned().expect("it is listed");
+    // While it is open it stays.
+    let p = ok(&e, "prepare", json!([[find()["id"]]]));
+    println!("while open: {} can go, kept {}", p["count"], p["kept"]);
+    println!("quit: {:?}", e.call("quit", &[json!("com.knollsoft.Rectangle")], &|_| {}));
+    sh("pkill -x Rectangle; sleep 1; defaults write com.knollsoft.Rectangle test 1; mkdir -p ~/Library/Caches/com.knollsoft.Rectangle; echo x > ~/Library/Caches/com.knollsoft.Rectangle/x; sleep 1");
+
+    let a = find();
+    println!("{a}\nsizes: {}", ok(&e, "appSizes", json!([])));
+    let l = ok(&e, "leftovers", json!([[a["id"]]]));
+    let files = arr(&l[0]["files"]);
+    println!("made by {}", l[0]["signer"]);
+    for f in files {
+        println!("  [{}] {} ({}, {})", if f["tick"] == true { "x" } else { " " }, f["path"], f["why"], f["sure"]);
+    }
+    assert!(files.iter().any(|f| f["name"] == "com.knollsoft.Rectangle.plist" && f["tick"] == true));
+    assert!(files.iter().all(|f| f["path"].as_str().unwrap().to_lowercase().contains("rectangle")), "nothing of another app");
+    let mut ids: Vec<u64> = files.iter().filter(|f| f["tick"] == true && f["admin"] != true).map(|f| f["id"].as_u64().unwrap()).collect();
+    ids.push(a["id"].as_u64().unwrap());
+    let (p, r) = run(&e, ids, "Uninstall test");
+    println!("kept {} failed {}", p["kept"], r["failed"]);
+    assert_eq!((p["kept"].clone(), r["failed"].clone()), (json!([]), json!([])));
+    assert!(!app.exists() && !prefs.exists() && !lib.join("Caches/com.knollsoft.Rectangle").exists());
+    let h = ok(&e, "history", json!([]));
+    let b = ok(&e, "putBack", json!([h["items"][0]["id"]]));
+    println!("back: {b}");
+    assert!(app.exists() && prefs.exists(), "{b}");
+    assert!(sh("codesign --verify --strict /Applications/Rectangle.app && echo intact") == "intact", "the app is still in one piece");
+}
+
+#[test]
+fn login_items_can_be_read() {
+    let Some(e) = real() else { return };
+    println!("{:?}", e.call("loginItems", &[], &|_| {}));
+}
+
 #[test]
 fn damaged_pictures_are_skipped() {
     let Some(e) = real() else { return };
