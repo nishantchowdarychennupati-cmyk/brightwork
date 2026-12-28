@@ -1,8 +1,10 @@
 # Tests and builds Brightwork on a real Mac and puts the DMG on the branch "downloads".
-# It starts only by hand (Actions, "Build on a Mac", "Run workflow"), because Macs use up GitHub's free minutes quickly.
+# It starts by hand (Actions, "Build on a Mac", "Run workflow"), and once by itself when the repository becomes public.
+# While it is private, Macs use up GitHub's free minutes quickly.
 name: Build on a Mac
 on:
   workflow_dispatch:
+  public:
 permissions:
   contents: write
 concurrency:

@@ -63,8 +63,8 @@ The second line shows the interface in a browser at <http://127.0.0.1:7070>, wit
 There are two ways to make the DMG:
 
 - `scripts/bundle.sh` on a Mac. "Build on a Mac" under Actions does it on GitHub's Mac, tests the app there and
-  replaces the download. It only starts by hand, because Macs cost ten times as much as Linux: one build takes about
-  100 of the 2,000 free minutes a private repository has each month.
+  replaces the download. It starts by hand, and once by itself when the repository becomes public. In a private
+  repository Macs cost ten times as much as Linux: one build takes about 100 of the 2,000 free minutes each month.
 - `scripts/build-on-linux.sh` on Linux. The result is the same app, but Linux cannot try it out.
 
 The download says which of the two made it.
