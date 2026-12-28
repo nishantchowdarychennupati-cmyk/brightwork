@@ -144,10 +144,16 @@ export function say(text, act, keep) {
   clearTimeout(timer);
   bar.replaceChildren(h('span', { class: 'grow' }, text), act || '', iconBtn('close', 'Close', () => bar.classList.remove('on')));
   bar.classList.add('on');
-  if (!keep) timer = setTimeout(() => bar.classList.remove('on'), Math.max(5000, text.length * 70));
+  if (!keep) timer = setTimeout(() => bar.classList.remove('on'), Math.max(act ? 15000 : 5000, text.length * 70));
 }
+/** The lists that show one of these items. When it comes back, they have to be made anew. */
+function listsWith(ids) {
+  const gone = new Set(ids), inside = (v) => !!v && typeof v === 'object' && ((v.id !== undefined && gone.has(v.id)) || Object.values(v).some(inside));
+  return Object.keys(S.data).filter((k) => k !== 'history' && inside(S.data[k]));
+}
+const forget = (keys) => [...keys, 'room', 'history'].forEach((k) => { S.data[k] = null; });
 let ticking;
-function offerUndo(text, batch, seconds) {
+function offerUndo(text, batch, seconds, lists) {
   const end = Date.now() + seconds * 1000;
   S.undo = batch;
   clearInterval(ticking);
@@ -156,10 +162,9 @@ function offerUndo(text, batch, seconds) {
     try {
       const r = await call('undo', batch);
       S.undo = null;
-      say(r.lost ? `${count(r.back, 'item')} put back. ${count(r.lost, 'item')} could not be put back, because something newer is there.` : `Everything is back where it was.`);
-      S.data.junk = null;
-      S.data.privacy = null;
+      say(r.problem ? `${count(r.back, 'item')} put back. ${r.problem}.` : r.lost ? `${count(r.back, 'item')} put back. ${count(r.lost, 'item')} could not be put back, because something newer is there.` : `Everything is back where it was.`);
     } catch (e) { say(e.message); }
+    forget(lists);
     refresh();
   });
   const tick = () => { b.textContent = `Undo (${Math.max(0, Math.ceil((end - Date.now()) / 1000))})`; };
@@ -243,7 +248,15 @@ export async function take(ids, { verb = 'Remove', title = '' } = {}) {
   if (r.failed.length) parts.push(`${count(r.failed.length, 'item')} stayed: ${r.failed[0].reason}.`);
   if (r.stopped) parts.push('You stopped it.');
   const text = parts.join(' ') || 'Nothing was removed.';
-  if (r.undo) offerUndo(text, r.undo, r.seconds); else say(text);
+  const lists = listsWith(r.done);
+  if (r.undo) offerUndo(text, r.undo, r.seconds, lists);
+  else if (r.trashed) {
+    say(text, btn('Put back', async () => {
+      try { const x = await call('putBack', r.batch, null); say(x.problem ? `${count(x.back, 'item')} put back. ${x.problem}.` : 'Everything is back where it was.'); } catch (e) { say(e.message); }
+      forget(lists);
+      refresh();
+    }));
+  } else say(text);
   S.data.history = null;
   refresh();
   return r;

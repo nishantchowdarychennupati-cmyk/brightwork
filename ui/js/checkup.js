@@ -86,10 +86,10 @@ export function checkup() {
   const more = D.junk ? sum(D.junk.groups) - can : 0;
 
   return h('div', { class: 'checkup done' }, h('div', null, glass, legend), h('div', { class: 'stack' }, locked,
-    h('div', null, h('h1', null, can ? `${size(can)} can go` : `${size(L ? L.disk.free : 0)} free`), h('p', { class: 'say', css: { 'margin-bottom': '16px' } }, can ? `This is ${said}. Nobody misses these files.` : 'There is nothing left that everybody can do without.', more > 1e6 && ` Another ${size(more)} is up to you.`, ' ', outlook()),
+    h('div', null, h('h1', null, can ? `${size(can)} can go` : `${size(L ? L.disk.free : 0)} free`), h('p', { class: 'say', css: { 'margin-bottom': '16px' } }, can ? `This is ${said}. Nobody misses these files.` : (D.junk ? 'There is nothing left that everybody can do without.' : 'Check again to see what can go.'), more > 1e6 && ` Another ${size(more)} is up to you.`, ' ', outlook()),
       can > 0 && btn(`Clean ${size(can)}`, async () => { const r = await take(ready().map((i) => i.id), { verb: 'Clean', title: 'Checkup' }); if (r) { S.data.junk = { ...S.data.junk, groups: prune(S.data.junk.groups, r.done) }; render(); } }, 'go big'), ' ',
       D.junk && btn('Look through it', () => { S.page = 'cleanup'; S.tab.cleanup = 'found'; render(); }, can ? '' : 'go big'), ' ',
-      btn('Check again', () => job('Starting', all, KEY))),
+      btn('Check again', () => job('Starting', all, KEY), D.junk ? '' : 'go big')),
     h('div', { class: 'list' }, rows.map((r) => h('div', { class: 'row' }, state(r.st, ''), h('div', { class: 'grow' }, h('h3', null, r.title), h('div', { class: 'sub cut' }, r.text)), btn('Review', () => { S.page = r.page; if (r.tab) S.tab[r.page] = r.tab; render(); }, 'small', { 'aria-label': `Review: ${r.title}` })))),
     S.problems && S.problems.length > 0 && h('p', null, `Not everything could be checked. ${S.problems[0]}`)));
 }

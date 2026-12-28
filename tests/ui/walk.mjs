@@ -43,7 +43,7 @@ try {
   await sheet('Cancel').click(); assert(has('Users/me/Library/Caches/com.acme.paint'), 'cancelling removes nothing');
   await b('Clean').click(); await sheet('Clean').click();
   await p.locator('#bar').getByRole('button', { name: /^Undo/ }).waitFor(); assert(!has('Users/me/Library/Caches/com.acme.paint')); await shot('06-undo');
-  await p.locator('#bar').getByRole('button', { name: /^Undo/ }).click(); await p.locator('#bar').getByText('Everything is back').waitFor(); assert(has('Users/me/Library/Caches/com.acme.paint/a.bin'));
+  await p.locator('#bar').getByRole('button', { name: /^Undo/ }).click(); await p.locator('#bar').getByText('Everything is back').waitFor(); assert(has('Users/me/Library/Caches/com.acme.paint/a.bin') && has('Users/me/Downloads/film.mp4.crdownload'));
   await tab('Make room'); await b('Look for files').click(); await main.getByText('you have to decide yourself').waitFor(); await shot('07-room');
 
   await nav('Files'); await b('Look for files').click(); await main.getByText('No file in your home').or(main.getByText('trip.mov')).first().waitFor(); await shot('08-large');
@@ -52,7 +52,10 @@ try {
   await tab('Similar pictures'); await b('Compare pictures').click(); await b('Tick all but the best').click(); await p.waitForTimeout(700); await shot('10-similar');
   assert.equal(await main.locator('.thumbs').count(), 2);
   await b('Move to Trash').click(); await sheet('Move to Trash').click(); await p.locator('#bar').getByText('moved to the Trash').waitFor(); assert(has('Users/me/Pictures/Trip/harbour.png') && !has('Users/me/Pictures/Trip/harbour small.jpg'));
-  await tab('Downloads'); await b('Look for files').click(); await main.getByText('Paint.dmg').first().waitFor(); await tab('iCloud'); await b('Look for files').click(); await main.getByText('talk.key').first().waitFor();
+  await tab('Downloads'); await b('Look for files').click(); await main.getByText('Paint.dmg').first().waitFor();
+  await main.getByLabel('Choose Paint.dmg').check(); await b('Move to Trash').click(); await sheet('Move to Trash').click(); await p.locator('#bar').getByRole('button', { name: 'Put back' }).waitFor(); assert(!has('Users/me/Downloads/Paint.dmg'));
+  await p.locator('#bar').getByRole('button', { name: 'Put back' }).click(); await p.locator('#bar').getByText('Everything is back').waitFor(); assert(has('Users/me/Downloads/Paint.dmg'));
+  await tab('iCloud'); await b('Look for files').click(); await main.getByText('talk.key').first().waitFor();
 
   await nav('Space map'); await b('Map my home folder').click(); await main.locator('.map button').first().waitFor(); await main.locator('.map button').first().hover(); await shot('11-space');
   await main.locator('.map').getByRole('button', { name: /^Movies/ }).click(); await main.getByText('trip.mov').first().waitFor(); await b('Home').click();

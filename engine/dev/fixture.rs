@@ -180,6 +180,7 @@ pub fn build(tag: &str) -> FakeMac {
     age(&m.root.join("private/var/folders/ab/cd/T/leftover.tmp"), 12);
     age_all(&m.root.join("private/var/folders/ab/cd/T/leftover.tmp"), 12);
     m.file("private/var/folders/ab/cd/T/fresh.tmp", 100, 0);
+    m.file("private/var/folders/ab/cd/C/com.acme.paint/metal/x", 40, 1);
     m.file("private/var/folders/ab/cd/X/com.google.Chrome.code_sign_clone/a/x", 500, 3);
     m.file("Users/me/Downloads/film.mp4.crdownload", 600, 30);
     m.file("Users/me/Downloads/fresh.crdownload", 60, 0);

@@ -323,7 +323,7 @@ impl Engine {
         if !records.is_empty() {
             self.remember(json!({ "id": batch, "time": now(), "title": title, "freed": cleared + merged + other, "trashed": trashed, "count": records.len(), "items": records }));
         }
-        Ok(json!({ "done": done, "failed": failed, "cleared": cleared, "trashed": trashed, "merged": merged, "other": other, "undo": undo.then_some(&batch),
+        Ok(json!({ "done": done, "failed": failed, "cleared": cleared, "trashed": trashed, "merged": merged, "other": other, "undo": undo.then_some(&batch), "batch": batch,
             "stopped": stopped, "before": free_before, "after": self.free_space() }))
     }
 
@@ -561,12 +561,12 @@ impl Engine {
         Ok(self.ctx.data().join("Undo").join(batch))
     }
 
-    /// Puts back everything a clean set aside.
+    /// Puts back everything a clean took away: what it set aside, and what it moved to the Trash.
     pub fn undo(&self, batch: &str) -> Result<Value, String> {
         let dir = self.undo_dir(batch)?;
         let list: Vec<Value> = fs::read(dir.join("moves.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).ok_or("The time to undo is over")?;
         let g = self.guard();
-        let (mut back, mut lost) = (0, 0);
+        let (mut back, mut lost) = (0u64, 0u64);
         for m in list.iter().rev() {
             let (Some(from), Some(at)) = (m["from"].as_str().map(Path::new), m["at"].as_str().map(Path::new)) else { continue };
             // The list is a plain file that any program could edit, so it is not trusted.
@@ -580,8 +580,30 @@ impl Engine {
             if ok { back += 1 } else { lost += 1 }
         }
         let _ = force_remove(&dir);
-        self.forget(batch);
-        Ok(json!({ "back": back, "lost": lost }))
+        let trashed = self.history().iter().any(|r| r["id"] == batch && r["items"].as_array().into_iter().flatten().any(|i| !i["trash"].is_null()));
+        let problem = if !trashed { None } else {
+            match self.put_back(batch, None) {
+                Ok(v) => {
+                    back += v["back"].as_u64().unwrap_or(0);
+                    v["problem"].as_str().map(String::from)
+                }
+                Err(e) => Some(e),
+            }
+        };
+        if problem.is_none() {
+            self.forget(batch);
+        } else {
+            // Something still lies in the Trash, so its entry stays. The rest of it is history no more.
+            let mut h = self.history();
+            for r in h.iter_mut().filter(|r| r["id"] == batch) {
+                r["freed"] = json!(0);
+                for i in r["items"].as_array_mut().into_iter().flatten().filter(|i| i["method"] == "clear") {
+                    i["restored"] = json!(true);
+                }
+            }
+            self.save_history(&h);
+        }
+        Ok(json!({ "back": back, "lost": lost, "problem": problem }))
     }
 
     /// The time to undo is over: the space is given back now.

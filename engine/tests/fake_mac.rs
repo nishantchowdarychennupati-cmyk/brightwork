@@ -83,10 +83,33 @@ fn cleaning_offers_what_is_safe_and_undo_brings_it_back() {
     // The app made its folder again in the meantime. Undo still works.
     fs::create_dir_all(m.lib("Caches/com.acme.paint")).unwrap();
     let u = ok(&e, "undo", json!([r["undo"]]));
-    assert_eq!(u["lost"], 0, "{u}");
+    assert_eq!((u["lost"].clone(), u["problem"].clone()), (json!(0), Value::Null), "{u}");
+    assert_eq!(u["back"].as_u64().unwrap() as usize, arr(&r["done"]).len());
     assert_eq!(fs::metadata(m.lib("Caches/com.acme.paint/a.bin")).unwrap().len(), 4000 * 1024);
     assert!(m.lib("Containers/com.writer.notes/Data/Library/Caches/thumbs/x").exists());
+    // The half-finished download went to the Trash in the same clean. Undo means everything, so it is back too.
+    assert!(m.home("Downloads/film.mp4.crdownload").exists() && !m.home(".Trash/film.mp4.crdownload").exists());
+    assert_eq!(ok(&e, "history", json!([]))["items"], json!([]));
     assert!(call(&e, "undo", json!([r["undo"]])).is_err(), "undo works once");
+}
+
+#[test]
+fn what_undo_cannot_bring_back_stays_in_the_history() {
+    let (m, e) = start("half");
+    let v = ok(&e, "junk", json!([]));
+    let some: Vec<u64> = rows(&v).iter().filter(|(_, r)| r["name"] == "Paint" || r["name"] == "Unfinished downloads").flat_map(|(_, r)| ids(r)).collect();
+    let (p, r) = remove(&e, some);
+    assert_eq!((p["by"]["clear"]["count"].clone(), p["by"]["trash"]["count"].clone()), (json!(1), json!(1)), "{p}");
+    // The download was started again, so its old place is taken.
+    m.put("Users/me/Downloads/film.mp4.crdownload", b"new");
+    let u = ok(&e, "undo", json!([r["undo"]]));
+    assert_eq!((u["back"].clone(), u["problem"].clone()), (json!(1), json!("Something else is in its old place now")));
+    assert!(m.lib("Caches/com.acme.paint/a.bin").exists() && fs::read(m.home("Downloads/film.mp4.crdownload")).unwrap() == b"new");
+    // Its old half is still in the Trash, and the history knows where it belongs.
+    let h = ok(&e, "history", json!([]));
+    assert_eq!((h["items"][0]["can"].clone(), h["items"][0]["freed"].clone()), (json!(1), json!(0)), "{h}");
+    fs::remove_file(m.home("Downloads/film.mp4.crdownload")).unwrap();
+    assert_eq!(ok(&e, "putBack", json!([h["items"][0]["id"]]))["back"], 1);
 }
 
 #[test]
@@ -206,7 +229,7 @@ fn uninstalling_takes_what_belongs_to_the_app_and_nothing_else() {
     let name = |f: &Value| f["name"].as_str().unwrap().to_string();
     let mut sure: Vec<String> = files.iter().filter(|f| f["tick"] == true).map(name).collect();
     sure.sort();
-    assert_eq!(sure, ["ABCDE12345.com.acme.paint", "Paint", "Paint", "Paint", "Paint-2026-11-02-101010.ips", "com.acme.paint", "com.acme.paint", "com.acme.paint.helper", "com.acme.paint.plist", "helper-of-somebody.plist"]);
+    assert_eq!(sure, ["ABCDE12345.com.acme.paint", "Paint", "Paint", "Paint", "Paint-2026-11-02-101010.ips", "com.acme.paint", "com.acme.paint", "com.acme.paint", "com.acme.paint.helper", "com.acme.paint.plist", "helper-of-somebody.plist"]);
     for f in files {
         assert!(!["com.acme.paint.beta.plist", "com.acme.painter.plist"].contains(&name(f).as_str()), "belongs to another app: {f}");
         assert!(!f["why"].as_str().unwrap().is_empty());
@@ -223,7 +246,9 @@ fn uninstalling_takes_what_belongs_to_the_app_and_nothing_else() {
     ids.push(paint);
     let (p, r) = remove(&e, ids);
     assert_eq!((p["kept"].clone(), r["failed"].clone()), (json!([]), json!([])));
-    assert_eq!(p["by"]["admin"]["count"], 2);
+    // Its cache in macOS's temporary folder is cleared; everything else goes to the Trash.
+    assert_eq!((p["by"]["admin"]["count"].clone(), p["by"]["clear"]["count"].clone()), (json!(2), json!(1)));
+    assert!(!m.root.join("private/var/folders/ab/cd/C/com.acme.paint").exists());
     assert!(!m.root.join("Applications/Paint.app").exists() && !m.root.join("Library/PrivilegedHelperTools/com.acme.paint.helper").exists());
     assert!(m.root.join("Applications/Paint Beta.app").exists() && m.lib("Preferences/com.acme.paint.beta.plist").exists() && m.lib("Preferences/com.acme.painter.plist").exists());
 

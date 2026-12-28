@@ -245,7 +245,7 @@ impl Engine {
                     let docs = h.kind == "data" && !walk::entries(&h.path.join("Data/Documents")).iter().all(|e| e.name.to_string_lossy().starts_with('.'));
                     let holds = if docs { Some("documents you made with it".to_string()) } else if h.kind == "data" { precious.map(String::from) } else { None };
                     let tick = h.sure >= 2 && holds.is_none();
-                    let iid = reg.add(Item::new("leftovers", &h.path, if h.admin { Method::Admin } else { Method::Trash }).size(m.alloc, m.free).owned(&app.bundle));
+                    let iid = reg.add(Item::new("leftovers", &h.path, h.method()).size(m.alloc, m.free).owned(&app.bundle));
                     json!({ "id": iid, "name": file_name(&h.path), "path": self.ctx.short(&h.path), "place": h.place, "kind": h.kind, "sure": h.sure, "why": h.why, "size": m.free, "tick": tick, "holds": holds, "admin": h.admin })
                 })
                 .collect();
@@ -507,7 +507,7 @@ impl Engine {
             .zip(sizes)
             .filter(|(h, _)| h.admin || g.off_limits(&h.path).is_none())
             .map(|(h, m)| {
-                let id = reg.add(Item::new("leftovers", &h.path, if h.admin { Method::Admin } else { Method::Trash }).size(m.alloc, m.free));
+                let id = reg.add(Item::new("leftovers", &h.path, h.method()).size(m.alloc, m.free));
                 json!({ "id": id, "name": file_name(&h.path), "path": self.ctx.short(&h.path), "place": h.place, "kind": h.kind, "sure": h.sure, "why": h.why, "size": m.free, "tick": h.sure >= 2 && h.kind != "data", "holds": Value::Null, "admin": h.admin })
             })
             .collect();
@@ -515,6 +515,12 @@ impl Engine {
     }
 }
 
+impl Hit {
+    fn method(&self) -> Method {
+        // macOS empties its temporary folders by itself, so what lies there does not need a place in your Trash.
+        if self.admin { Method::Admin } else if self.place == "Temporary files" { Method::Clear } else { Method::Trash }
+    }
+}
 struct Hit {
     path: PathBuf,
     place: &'static str,
