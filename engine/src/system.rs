@@ -143,7 +143,7 @@ impl Engine {
                 g.bundle = crate::util::plist(&f.join("Contents/Info.plist")).map(|p| crate::util::pstr(&p, "CFBundleIdentifier")).unwrap_or_default();
             }
         }
-        json!(v.iter().map(|g| json!({ "name": g.name, "file": g.file, "bundle": g.bundle, "memory": g.memory, "cpu": g.cpu, "count": g.count, "quit": g.file.is_some() && !g.bundle.starts_with("com.apple.finder") && g.bundle != "local.brightwork" })).collect::<Vec<_>>())
+        json!(v.iter().map(|g| json!({ "name": g.name, "file": g.file, "bundle": g.bundle, "memory": g.memory, "cpu": g.cpu, "count": g.count, "quit": can_quit(g.file.as_deref(), &g.bundle) })).collect::<Vec<_>>())
     }
 
     /// Asks an app to quit, so it can still save its work.
@@ -207,7 +207,9 @@ impl Engine {
         let log: Option<[u8; 512]> = None;
         let disk = json!({ "model": field("Model"), "verdict": field("S.M.A.R.T. status"), "wear": log.map(|l| smart(&l)) });
         #[cfg(target_os = "macos")]
-        let system = json!({ "model": crate::mac::sysctl_text("hw.model"), "chip": crate::mac::sysctl_text("machdep.cpu.brand_string"), "macos": crate::mac::sysctl_text("kern.osproductversion"), "build": crate::mac::sysctl_text("kern.osversion"), "memory": crate::mac::sysctl::<u64>("hw.memsize") });
+        let name = run("/usr/sbin/ioreg", &["-p", "IODeviceTree", "-r", "-n", "product", "-d", "1"], secs(5)).ok().and_then(|o| product_name(&o.out));
+        #[cfg(target_os = "macos")]
+        let system = json!({ "model": name.unwrap_or_else(|| crate::mac::sysctl_text("hw.model")), "chip": crate::mac::sysctl_text("machdep.cpu.brand_string"), "macos": crate::mac::sysctl_text("kern.osproductversion"), "build": crate::mac::sysctl_text("kern.osversion"), "memory": crate::mac::sysctl::<u64>("hw.memsize") });
         #[cfg(not(target_os = "macos"))]
         let system = json!({});
         json!({ "battery": battery, "disk": disk, "system": system })
@@ -231,6 +233,19 @@ impl Engine {
         let v: Vec<(i64, u64)> = std::fs::read(self.ctx.data().join("space.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         json!({ "days": v.iter().rev().take(90).rev().collect::<Vec<_>>(), "full_in": forecast(&v) })
     }
+}
+
+/// The Dock, Spotlight and their like belong to macOS and start again at once.
+fn can_quit(app: Option<&Path>, bundle: &str) -> bool {
+    app.is_some_and(|a| !a.starts_with("/System/Library")) && bundle != "local.brightwork"
+}
+
+/// "MacBook Air (15-inch, M4, 2025)" out of what `ioreg` prints, if it knows the name.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn product_name(text: &str) -> Option<String> {
+    let l = text.lines().find(|l| l.contains("\"product-name\""))?;
+    let name = l.split("<\"").nth(1)?.split('"').next()?;
+    (!name.is_empty()).then(|| name.to_string())
 }
 
 /// The disk's own log. It comes through a rarely used part of macOS, so the app lets a second run of itself ask: if that
@@ -348,6 +363,13 @@ mod tests {
         assert_eq!(forecast(&(0..20).map(|d| (d, 100 * g)).collect::<Vec<_>>()), None);
         assert_eq!(forecast(&(0..20).map(|d| (d, if d % 2 == 0 { 100 * g } else { 60 * g })).collect::<Vec<_>>()), None);
         assert_eq!(forecast(&down[..4]), None);
+    }
+    #[test]
+    fn names_and_what_can_be_quit() {
+        assert_eq!(product_name("+-o product  <class IOService>\n    {\n      \"product-name\" = <\"MacBook Air (15-inch, M4, 2025)\">\n").as_deref(), Some("MacBook Air (15-inch, M4, 2025)"));
+        assert_eq!(product_name("nothing"), None);
+        assert!(can_quit(Some(Path::new("/Applications/Chat.app")), "com.talk.chat"));
+        assert!(!can_quit(Some(Path::new("/System/Library/CoreServices/Dock.app")), "com.apple.dock") && !can_quit(None, ""));
     }
     #[test]
     fn reads_a_health_log() {
